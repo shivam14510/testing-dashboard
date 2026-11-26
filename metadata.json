@@ -1,0 +1,6 @@
+{
+  "name": "AI Web Studio OS",
+  "description": "Professional AI-powered web studio operating system for end-to-end website discovery, analysis, design, code generation, optimization, client reporting, and delivery.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
