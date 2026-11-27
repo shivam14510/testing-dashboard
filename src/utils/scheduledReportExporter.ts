@@ -579,45 +579,55 @@ export function exportConsolidatedScheduleJson(report: ScheduledTestReport): voi
   URL.revokeObjectURL(url);
 }
 
-export function buildGmailEmailPayloadForReport(
+export function buildShareEmailContentForReport(
   report: ScheduledTestReport,
   recipientEmail: string,
-  agencyBranding?: AgencyBranding,
-  includePdfAttachment = true
-) {
+  agencyBranding?: AgencyBranding
+): { subject: string; textBody: string; mailtoHref: string } {
   const agencyName = agencyBranding?.agencyName || 'Web Studio Workspace';
   const { rows, groupErrors, passedCount, failedCount } = collectAllLinkSummaries(report);
   const subject = `[${agencyName}] Link Analysis Report — ${passedCount} Pass, ${failedCount} Fail (${rows.length + groupErrors.length} Links)`;
 
-  const htmlBody = generateConsolidatedScheduleHtmlString(report, agencyBranding);
+  const failedLines = [
+    ...groupErrors.map((g) => `- FAIL: ${g.url} | Hosting Alert: ${g.error}`),
+    ...rows
+      .filter((x) => !x.summary.passed)
+      .map(
+        (x) =>
+          `- FAIL: ${x.summary.url} | ${formatIssuesShort(x.summary)} | CTA: ${formatCtaShort(x.summary)}`
+      ),
+  ];
 
-  const failedLines = rows
-    .filter((x) => !x.summary.passed)
-    .map((x) => `- FAIL: ${x.summary.url} | ${formatIssuesShort(x.summary)} | CTA: ${formatCtaShort(x.summary)}`);
+  const passLines = rows
+    .filter((x) => x.summary.passed)
+    .map((x) => `- PASS: ${x.summary.url} | CTA: ${formatCtaShort(x.summary)}`);
 
   const textBody = [
     `${agencyName} — ${report.scheduleName}`,
     `Completed: ${new Date(report.completedAt).toLocaleString()}`,
     `Links Analyzed: ${rows.length + groupErrors.length} | Pass: ${passedCount} | Fail: ${failedCount}`,
     '',
-    ...(failedLines.length > 0 ? ['Failed Links:', ...failedLines] : ['All analyzed links PASSED.']),
+    ...(failedLines.length > 0
+      ? ['Failed Links:', ...failedLines]
+      : ['All analyzed links PASSED.']),
+    ...(passLines.length > 0 && failedLines.length > 0
+      ? ['', `Passed Links (${passLines.length}):`, ...passLines]
+      : []),
   ].join('\n');
 
-  const pdfBase64 = includePdfAttachment
-    ? (generateConsolidatedSchedulePdf(report, agencyBranding, 'base64') as string)
-    : undefined;
-  const htmlAttachment = htmlBody;
-  const dateSlug = new Date(report.completedAt).toISOString().slice(0, 10);
+  const mailtoBody =
+    textBody.length > 1500
+      ? `${textBody.slice(0, 1450)}\n...\n(Attach exported PDF/HTML report for full details.)`
+      : textBody;
+
+  const cleanRecipient = (recipientEmail || '').trim();
+  const mailtoHref = `mailto:${encodeURIComponent(cleanRecipient)}?subject=${encodeURIComponent(
+    subject
+  )}&body=${encodeURIComponent(mailtoBody)}`;
 
   return {
-    reportId: report.id,
-    to: recipientEmail,
     subject,
-    htmlBody,
     textBody,
-    pdfBase64,
-    pdfFilename: `link-analysis-report-${dateSlug}.pdf`,
-    htmlAttachment,
-    htmlFilename: `link-analysis-report-${dateSlug}.html`,
+    mailtoHref,
   };
 }

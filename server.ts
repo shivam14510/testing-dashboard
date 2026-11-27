@@ -12,8 +12,6 @@ import {
   executeScheduledCrawlAndAnalyze,
   deleteScheduledReport,
   sendScheduledReportViaSmtp,
-  sendRawMimeViaGmailApi,
-  updateScheduledReportEmailStatus,
   startBackgroundScheduler,
   isValidEmailAddress,
   resolveEligibleSchedulerTargets,
@@ -1208,58 +1206,6 @@ app.post('/api/scheduler/send-smtp', async (req, res) => {
     res.json({ success: true });
   } catch (error: any) {
     res.status(500).json({ error: error?.message || 'SMTP send failed' });
-  }
-});
-
-app.post('/api/email/send-gmail', async (req, res) => {
-  try {
-    const authHeader = req.headers.authorization || '';
-    const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
-    if (!token) {
-      return res.status(401).json({ error: 'Missing Google Authorization Bearer token' });
-    }
-
-    const {
-      reportId,
-      to,
-      subject,
-      htmlBody,
-      textBody,
-      pdfBase64,
-      pdfFilename,
-      htmlAttachment,
-      htmlFilename,
-    } = req.body || {};
-
-    if (!to || !isValidEmailAddress(to)) {
-      return res.status(400).json({ error: 'Valid recipient email address is required' });
-    }
-
-    const result = await sendRawMimeViaGmailApi({
-      accessToken: token,
-      to,
-      subject: subject || 'Scheduled Multi-Project QA Report',
-      htmlBody: htmlBody || '',
-      textBody: textBody || '',
-      pdfBase64,
-      pdfFilename,
-      htmlAttachment,
-      htmlFilename,
-    });
-
-    if (reportId) {
-      updateScheduledReportEmailStatus(reportId, 'sent_gmail', to);
-    }
-
-    res.json({ success: true, messageId: result.messageId });
-  } catch (error: any) {
-    const reportId = req.body?.reportId;
-    const to = req.body?.to;
-    if (reportId) {
-      updateScheduledReportEmailStatus(reportId, 'failed', to, error?.message || 'Gmail send failed');
-    }
-    const status = String(error?.message || '').includes('(401)') ? 401 : 500;
-    res.status(status).json({ error: error?.message || 'Failed to send report via Gmail' });
   }
 });
 

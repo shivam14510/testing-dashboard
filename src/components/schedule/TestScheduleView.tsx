@@ -17,7 +17,8 @@ import {
   SearchCode,
   Send,
   X,
-  LogOut,
+  Copy,
+  Check,
   Link2,
   ArrowRight,
   ImageOff,
@@ -43,14 +44,7 @@ import {
   triggerScheduledRunNowApi,
 } from '../../services/schedulerService';
 import {
-  dispatchReportViaGmailApi,
-  GmailAuthSession,
-  initGmailAuth,
-  logoutGmail,
-  signInWithGoogleForGmail,
-} from '../../services/gmailService';
-import {
-  buildGmailEmailPayloadForReport,
+  buildShareEmailContentForReport,
   exportConsolidatedScheduleCsv,
   exportConsolidatedScheduleHtml,
   exportConsolidatedScheduleJson,
@@ -204,18 +198,12 @@ export const TestScheduleView: React.FC<TestScheduleViewProps> = ({
   });
   const [smtpConfigured, setSmtpConfigured] = useState(false);
 
-  const [gmailSession, setGmailSession] = useState<GmailAuthSession>({
-    signedIn: false,
-    email: null,
-    displayName: null,
-    hasToken: false,
-  });
-  const [isGoogleLoggingIn, setIsGoogleLoggingIn] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [isStartingRun, setIsStartingRun] = useState(false);
   const [isSendingEmail, setIsSendingEmail] = useState(false);
+  const [copiedSummary, setCopiedSummary] = useState(false);
   const [notice, setNotice] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
-  const [confirmEmailModalReport, setConfirmEmailModalReport] =
+  const [emailModalReport, setEmailModalReport] =
     useState<ScheduledTestReport | null>(null);
   const [emailModalRecipient, setEmailModalRecipient] = useState('');
 
@@ -273,18 +261,6 @@ export const TestScheduleView: React.FC<TestScheduleViewProps> = ({
 
   useEffect(() => {
     loadState();
-  }, []);
-
-  useEffect(() => {
-    const unsub = initGmailAuth((session) => {
-      setGmailSession(session);
-      if (session.email) {
-        setConfig((prev) =>
-          prev.recipientEmail ? prev : { ...prev, recipientEmail: session.email || '' }
-        );
-      }
-    });
-    return () => unsub();
   }, []);
 
   // Poll live progress while link analysis run is executing (or check periodic schedule ticks)
@@ -394,77 +370,43 @@ export const TestScheduleView: React.FC<TestScheduleViewProps> = ({
     }
   };
 
-  const handleGoogleSignIn = async () => {
-    setIsGoogleLoggingIn(true);
-    try {
-      const session = await signInWithGoogleForGmail();
-      setGmailSession(session);
-      if (session.email && !config.recipientEmail) {
-        setConfig((prev) => ({ ...prev, recipientEmail: session.email || '' }));
-      }
-      showNotice('success', `Connected Gmail account (${session.email || 'Google user'}).`);
-    } catch (err: any) {
-      showNotice('error', err?.message || 'Google sign-in was cancelled or failed.');
-    } finally {
-      setIsGoogleLoggingIn(false);
-    }
+  const openEmailShareModal = (report: ScheduledTestReport) => {
+    setEmailModalRecipient(config.recipientEmail || agencyBranding.contactEmail || '');
+    setCopiedSummary(false);
+    setEmailModalReport(report);
   };
 
-  const handleGoogleSignOut = async () => {
-    await logoutGmail();
-    setGmailSession({ signedIn: false, email: null, displayName: null, hasToken: false });
-    showNotice('success', 'Signed out of Gmail.');
-  };
-
-  const openEmailConfirmation = (report: ScheduledTestReport) => {
-    setEmailModalRecipient(
-      config.recipientEmail || gmailSession.email || agencyBranding.contactEmail || ''
-    );
-    setConfirmEmailModalReport(report);
-  };
-
-  const handleConfirmSendGmail = async () => {
-    if (!confirmEmailModalReport) return;
-    const recipient = emailModalRecipient.trim();
+  const handleSendSmtp = async (report: ScheduledTestReport, overrideRecipient?: string) => {
+    const recipient = (
+      overrideRecipient ??
+      config.recipientEmail ??
+      agencyBranding.contactEmail ??
+      ''
+    ).trim();
     if (!recipient || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recipient)) {
       showNotice('error', 'Please enter a valid recipient email address.');
-      return;
-    }
-
-    setIsSendingEmail(true);
-    try {
-      const payload = buildGmailEmailPayloadForReport(
-        confirmEmailModalReport,
-        recipient,
-        agencyBranding,
-        config.includePdfAttachment
-      );
-      await dispatchReportViaGmailApi(payload);
-      setConfirmEmailModalReport(null);
-      await loadState();
-      showNotice('success', `Report emailed to ${recipient} via Gmail.`);
-    } catch (err: any) {
-      showNotice('error', err?.message || 'Failed to email report via Gmail.');
-    } finally {
-      setIsSendingEmail(false);
-    }
-  };
-
-  const handleSendSmtp = async (report: ScheduledTestReport) => {
-    const recipient = (config.recipientEmail || agencyBranding.contactEmail || '').trim();
-    if (!recipient) {
-      showNotice('error', 'Enter a recipient email address first.');
       return;
     }
     setIsSendingEmail(true);
     try {
       await sendScheduledReportSmtpApi(report.id, recipient, agencyBranding.agencyName);
+      setEmailModalReport(null);
       await loadState();
       showNotice('success', `Report emailed to ${recipient} via server SMTP.`);
     } catch (err: any) {
       showNotice('error', err?.message || 'SMTP send failed.');
     } finally {
       setIsSendingEmail(false);
+    }
+  };
+
+  const handleCopyShareSummary = async (textBody: string) => {
+    try {
+      await navigator.clipboard.writeText(textBody);
+      setCopiedSummary(true);
+      setTimeout(() => setCopiedSummary(false), 2500);
+    } catch {
+      showNotice('error', 'Could not copy report summary to clipboard.');
     }
   };
 
@@ -513,44 +455,6 @@ export const TestScheduleView: React.FC<TestScheduleViewProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center gap-3 shrink-0">
-          {gmailSession.hasToken ? (
-            <div className="flex items-center gap-2 px-3 py-2 rounded-lg bg-[#0F172A] border border-slate-800 text-xs text-slate-300">
-              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-              <span className="truncate max-w-[180px]">{gmailSession.email || 'Gmail Connected'}</span>
-              <button
-                type="button"
-                onClick={handleGoogleSignOut}
-                className="text-slate-400 hover:text-slate-200 ml-1"
-                title="Sign out of Gmail"
-              >
-                <LogOut className="w-3.5 h-3.5" />
-              </button>
-            </div>
-          ) : (
-            <button
-              type="button"
-              onClick={handleGoogleSignIn}
-              disabled={isGoogleLoggingIn}
-              className="gsi-material-button shrink-0"
-            >
-              <div className="gsi-material-button-state" />
-              <div className="gsi-material-button-content-wrapper">
-                <div className="gsi-material-button-icon">
-                  <svg version="1.1" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" style={{ display: 'block' }}>
-                    <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z" />
-                    <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z" />
-                    <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z" />
-                    <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z" />
-                    <path fill="none" d="M0 0h48v48H0z" />
-                  </svg>
-                </div>
-                <span className="gsi-material-button-contents">
-                  {isGoogleLoggingIn ? 'Signing in...' : 'Sign in with Google'}
-                </span>
-              </div>
-            </button>
-          )}
-
           <button
             type="button"
             onClick={handleSaveConfig}
@@ -619,45 +523,6 @@ export const TestScheduleView: React.FC<TestScheduleViewProps> = ({
           </div>
         </div>
       )}
-
-      {/* Pending Gmail Confirmation Banner after scheduled/manual run */}
-      {selectedReport &&
-        selectedReport.emailStatus === 'pending_confirmation' &&
-        !progress.isRunning && (() => {
-          const bannerStats = extractCleanReportLinks(selectedReport);
-          return (
-            <div className="p-4 rounded-xl bg-[#0F172A] border border-amber-500/40 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-              <div className="text-sm">
-                <div className="font-semibold text-slate-100">
-                  Analysis Report Ready ({bannerStats.total} link(s): {bannerStats.passed} Pass, {bannerStats.failed} Fail)
-                </div>
-                <div className="text-xs text-slate-400 mt-0.5">
-                  Recipient configured: {selectedReport.emailRecipient || config.recipientEmail}. Review and confirm before sending via Gmail.
-                </div>
-              </div>
-              <div className="flex items-center gap-2 shrink-0">
-                {gmailSession.hasToken ? (
-                  <button
-                    type="button"
-                    onClick={() => openEmailConfirmation(selectedReport)}
-                    className="px-4 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0"
-                  >
-                    <Mail className="w-3.5 h-3.5" />
-                    Review &amp; Send via Gmail
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={handleGoogleSignIn}
-                    className="px-4 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-100 text-xs font-medium whitespace-nowrap shrink-0"
-                  >
-                    Sign in with Google to Send
-                  </button>
-                )}
-              </div>
-            </div>
-          );
-        })()}
 
       {/* Configuration Grid (2 Columns, Single Elevation) */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
@@ -950,9 +815,9 @@ export const TestScheduleView: React.FC<TestScheduleViewProps> = ({
         <div className="lg:col-span-5 p-6 rounded-xl bg-[#0F172A] border border-slate-800 space-y-5 flex flex-col justify-between">
           <div className="space-y-4">
             <div className="border-b border-slate-800 pb-4">
-              <h2 className="text-base font-semibold text-slate-100">02. Report Email Delivery</h2>
+              <h2 className="text-base font-semibold text-slate-100">02. Report Email &amp; Sharing</h2>
               <p className="text-xs text-slate-400 mt-0.5">
-                Deliver clean link-analysis reports via your connected Gmail account or server SMTP.
+                Share or email clean link-analysis reports directly without any Google login required.
               </p>
             </div>
 
@@ -981,7 +846,7 @@ export const TestScheduleView: React.FC<TestScheduleViewProps> = ({
                   }
                   className="w-3.5 h-3.5 rounded border-slate-700 bg-slate-900 text-indigo-600"
                 />
-                <span>Attach PDF &amp; HTML analysis report to email</span>
+                <span>Include PDF export when sharing report</span>
               </label>
 
               <label className="flex items-center gap-2 cursor-pointer text-slate-300">
@@ -999,10 +864,8 @@ export const TestScheduleView: React.FC<TestScheduleViewProps> = ({
 
             <div className="p-3.5 rounded-lg bg-[#090D16] border border-slate-800 space-y-1.5 text-xs">
               <div className="flex items-center justify-between">
-                <span className="text-slate-400">Gmail Delivery</span>
-                <span className={gmailSession.hasToken ? 'text-emerald-400 font-medium' : 'text-slate-400'}>
-                  {gmailSession.hasToken ? `Connected (${gmailSession.email})` : 'Not Signed In'}
-                </span>
+                <span className="text-slate-400">Direct Share / Mail App</span>
+                <span className="text-emerald-400 font-medium">Ready (No Login Needed)</span>
               </div>
               <div className="flex items-center justify-between">
                 <span className="text-slate-400">Background Server SMTP</span>
@@ -1026,12 +889,12 @@ export const TestScheduleView: React.FC<TestScheduleViewProps> = ({
               <>
                 <button
                   type="button"
-                  onClick={() => openEmailConfirmation(selectedReport)}
-                  disabled={!gmailSession.hasToken || isSendingEmail}
+                  onClick={() => openEmailShareModal(selectedReport)}
+                  disabled={isSendingEmail}
                   className="flex-1 px-3 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 text-white text-xs font-medium flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0"
                 >
                   <Send className="w-3.5 h-3.5" />
-                  Email Latest Report (Gmail)
+                  Share / Email Latest Report
                 </button>
                 {smtpConfigured && (
                   <button
@@ -1117,20 +980,18 @@ export const TestScheduleView: React.FC<TestScheduleViewProps> = ({
                       <div className="flex items-center gap-2">
                         <span
                           className={
-                            rep.emailStatus === 'sent_gmail' || rep.emailStatus === 'sent_smtp'
+                            rep.emailStatus === 'sent_smtp' || rep.emailStatus === 'sent_gmail'
                               ? 'text-emerald-400'
                               : rep.emailStatus === 'failed'
                               ? 'text-red-400'
                               : 'text-slate-400'
                           }
                         >
-                          {rep.emailStatus === 'sent_gmail'
-                            ? 'Emailed (Gmail)'
-                            : rep.emailStatus === 'sent_smtp'
-                            ? 'Emailed (SMTP)'
+                          {rep.emailStatus === 'sent_smtp' || rep.emailStatus === 'sent_gmail'
+                            ? 'Emailed'
                             : rep.emailStatus === 'failed'
                             ? 'Email Failed'
-                            : 'Not Emailed'}
+                            : 'Ready to Share'}
                         </span>
                         <button
                           type="button"
@@ -1215,17 +1076,11 @@ export const TestScheduleView: React.FC<TestScheduleViewProps> = ({
                     </button>
                     <button
                       type="button"
-                      onClick={() => {
-                        if (!gmailSession.hasToken) {
-                          handleGoogleSignIn();
-                        } else {
-                          openEmailConfirmation(selectedReport);
-                        }
-                      }}
+                      onClick={() => openEmailShareModal(selectedReport)}
                       className="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-xs font-semibold text-white flex items-center gap-1.5 whitespace-nowrap shrink-0"
                     >
                       <Mail className="w-3.5 h-3.5" />
-                      {gmailSession.hasToken ? 'Email Report' : 'Connect Gmail & Email'}
+                      Email / Share
                     </button>
                   </div>
                 </div>
@@ -1595,24 +1450,29 @@ export const TestScheduleView: React.FC<TestScheduleViewProps> = ({
         </div>
       )}
 
-      {/* Mandatory Confirmation Dialog for Sending Gmail */}
-      {confirmEmailModalReport && (() => {
-        const modalStats = extractCleanReportLinks(confirmEmailModalReport);
+      {/* Login-Free Share & Email Report Dialog */}
+      {emailModalReport && (() => {
+        const modalStats = extractCleanReportLinks(emailModalReport);
+        const shareContent = buildShareEmailContentForReport(
+          emailModalReport,
+          emailModalRecipient,
+          agencyBranding
+        );
         return (
           <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4">
             <div className="w-full max-w-lg rounded-xl bg-[#0F172A] border border-slate-700 p-6 space-y-4">
               <div className="flex items-start justify-between gap-3">
                 <div>
                   <h3 className="text-base font-semibold text-slate-100">
-                    Confirm Gmail Report Delivery
+                    Share / Email Analysis Report
                   </h3>
                   <p className="text-xs text-slate-400 mt-1">
-                    Send this link analysis report from your connected Gmail account ({gmailSession.email || 'Google Account'}).
+                    No Google login needed—open directly in your email app, copy the clean summary, or send via server SMTP.
                   </p>
                 </div>
                 <button
                   type="button"
-                  onClick={() => setConfirmEmailModalReport(null)}
+                  onClick={() => setEmailModalReport(null)}
                   className="text-slate-400 hover:text-slate-200"
                 >
                   <X className="w-4 h-4" />
@@ -1633,38 +1493,73 @@ export const TestScheduleView: React.FC<TestScheduleViewProps> = ({
 
                 <div className="p-3.5 rounded-lg bg-[#090D16] border border-slate-800 space-y-1.5 text-slate-300">
                   <div>
-                    <span className="text-slate-500">Report:</span> {confirmEmailModalReport.scheduleName}
+                    <span className="text-slate-500">Report:</span> {emailModalReport.scheduleName}
                   </div>
                   <div className="font-mono tabular-nums">
-                    <span className="text-slate-500">Scope:</span> {modalStats.total} link(s) analyzed · {modalStats.passed} Pass · {modalStats.failed} Fail
+                    <span className="text-slate-500">Summary:</span> {modalStats.total} link(s) · {modalStats.passed} Pass · {modalStats.failed} Fail
                   </div>
-                  <div>
-                    <span className="text-slate-500">Attachments:</span>{' '}
-                    {config.includePdfAttachment
-                      ? 'PDF Report + HTML Report'
-                      : 'HTML Report'}
-                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-slate-400 mb-1">Email Preview</label>
+                  <textarea
+                    readOnly
+                    rows={6}
+                    value={shareContent.textBody}
+                    className="w-full px-3 py-2 rounded-lg bg-[#090D16] border border-slate-800 text-xs font-mono text-slate-300 focus:outline-none"
+                  />
                 </div>
               </div>
 
-              <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-slate-800">
-                <button
-                  type="button"
-                  onClick={() => setConfirmEmailModalReport(null)}
-                  disabled={isSendingEmail}
-                  className="px-4 py-2 rounded-lg bg-[#090D16] hover:bg-slate-800 border border-slate-700 text-xs font-medium text-slate-300 whitespace-nowrap shrink-0"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="button"
-                  onClick={handleConfirmSendGmail}
-                  disabled={isSendingEmail}
-                  className="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-xs font-semibold text-white flex items-center gap-1.5 whitespace-nowrap shrink-0"
-                >
-                  <Send className="w-3.5 h-3.5" />
-                  {isSendingEmail ? 'Sending Email...' : 'Confirm & Send Email'}
-                </button>
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-slate-800">
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => generateConsolidatedSchedulePdf(emailModalReport, agencyBranding, 'save')}
+                    className="px-3 py-2 rounded-lg bg-[#090D16] hover:bg-slate-800 border border-slate-700 text-xs font-medium text-slate-200 flex items-center gap-1.5 whitespace-nowrap shrink-0"
+                  >
+                    <FileDown className="w-3.5 h-3.5 text-indigo-400" />
+                    Download PDF
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleCopyShareSummary(shareContent.textBody)}
+                    className="px-3 py-2 rounded-lg bg-[#090D16] hover:bg-slate-800 border border-slate-700 text-xs font-medium text-slate-200 flex items-center gap-1.5 whitespace-nowrap shrink-0"
+                  >
+                    {copiedSummary ? (
+                      <Check className="w-3.5 h-3.5 text-emerald-400" />
+                    ) : (
+                      <Copy className="w-3.5 h-3.5 text-slate-400" />
+                    )}
+                    {copiedSummary ? 'Copied' : 'Copy Summary'}
+                  </button>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  {smtpConfigured && (
+                    <button
+                      type="button"
+                      onClick={() => handleSendSmtp(emailModalReport, emailModalRecipient)}
+                      disabled={isSendingEmail}
+                      className="px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-xs font-semibold text-white flex items-center gap-1.5 whitespace-nowrap shrink-0"
+                    >
+                      <Send className="w-3.5 h-3.5" />
+                      {isSendingEmail ? 'Sending...' : 'Send via SMTP'}
+                    </button>
+                  )}
+                  <a
+                    href={shareContent.mailtoHref}
+                    onClick={() => {
+                      if (config.includePdfAttachment) {
+                        generateConsolidatedSchedulePdf(emailModalReport, agencyBranding, 'save');
+                      }
+                    }}
+                    className="px-3.5 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-xs font-semibold text-white flex items-center gap-1.5 whitespace-nowrap shrink-0"
+                  >
+                    <Mail className="w-3.5 h-3.5" />
+                    Open in Email App
+                  </a>
+                </div>
               </div>
             </div>
           </div>

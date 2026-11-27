@@ -586,107 +586,6 @@ export async function sendScheduledReportViaSmtp(
   }
 }
 
-export async function sendRawMimeViaGmailApi(options: {
-  accessToken: string;
-  to: string;
-  subject: string;
-  htmlBody: string;
-  textBody: string;
-  pdfBase64?: string;
-  pdfFilename?: string;
-  htmlAttachment?: string;
-  htmlFilename?: string;
-}): Promise<{ messageId?: string }> {
-  const cleanTo = sanitizeHeaderText(options.to);
-  if (!isValidEmailAddress(cleanTo)) {
-    throw new Error('Invalid recipient email address.');
-  }
-
-  const cleanSubject = sanitizeHeaderText(options.subject);
-  const boundaryMixed = `=_mixed_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
-  const boundaryAlt = `=_alt_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
-
-  const lines: string[] = [
-    `To: ${cleanTo}`,
-    `Subject: =?UTF-8?B?${Buffer.from(cleanSubject, 'utf-8').toString('base64')}?=`,
-    'MIME-Version: 1.0',
-    `Content-Type: multipart/mixed; boundary="${boundaryMixed}"`,
-    '',
-    `--${boundaryMixed}`,
-    `Content-Type: multipart/alternative; boundary="${boundaryAlt}"`,
-    '',
-    `--${boundaryAlt}`,
-    'Content-Type: text/plain; charset="UTF-8"',
-    'Content-Transfer-Encoding: base64',
-    '',
-    Buffer.from(options.textBody || '', 'utf-8').toString('base64'),
-    '',
-    `--${boundaryAlt}`,
-    'Content-Type: text/html; charset="UTF-8"',
-    'Content-Transfer-Encoding: base64',
-    '',
-    Buffer.from(options.htmlBody || '', 'utf-8').toString('base64'),
-    '',
-    `--${boundaryAlt}--`,
-  ];
-
-  if (options.pdfBase64) {
-    const cleanFilename = sanitizeHeaderText(options.pdfFilename || 'scheduled-qa-report.pdf').replace(/"/g, '');
-    const cleanPdfB64 = options.pdfBase64.replace(/^data:application\/pdf[^,]*,/, '').replace(/\s+/g, '');
-    lines.push(
-      `--${boundaryMixed}`,
-      `Content-Type: application/pdf; name="${cleanFilename}"`,
-      'Content-Transfer-Encoding: base64',
-      `Content-Disposition: attachment; filename="${cleanFilename}"`,
-      '',
-      cleanPdfB64
-    );
-  }
-
-  if (options.htmlAttachment) {
-    const cleanHtmlFilename = sanitizeHeaderText(
-      options.htmlFilename || 'scheduled-qa-report.html'
-    ).replace(/"/g, '');
-    lines.push(
-      `--${boundaryMixed}`,
-      `Content-Type: text/html; charset="UTF-8"; name="${cleanHtmlFilename}"`,
-      'Content-Transfer-Encoding: base64',
-      `Content-Disposition: attachment; filename="${cleanHtmlFilename}"`,
-      '',
-      Buffer.from(options.htmlAttachment, 'utf-8').toString('base64')
-    );
-  }
-
-  lines.push(`--${boundaryMixed}--`, '');
-
-  const rawMime = lines.join('\r\n');
-  const rawBase64Url = Buffer.from(rawMime, 'utf-8')
-    .toString('base64')
-    .replace(/\+/g, '-')
-    .replace(/\//g, '_')
-    .replace(/=+$/, '');
-
-  const gmailRes = await fetch(
-    'https://gmail.googleapis.com/gmail/v1/users/me/messages/send',
-    {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${options.accessToken}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({ raw: rawBase64Url }),
-    }
-  );
-
-  if (!gmailRes.ok) {
-    const errText = await gmailRes.text().catch(() => '');
-    throw new Error(`Gmail API error (${gmailRes.status}): ${errText || gmailRes.statusText}`);
-  }
-
-  const json = (await gmailRes.json()) as { id?: string };
-  return { messageId: json.id };
-}
-
 export async function executeScheduledCrawlAndAnalyze(
   trigger: 'manual' | 'scheduled',
   overrideProjects?: SchedulerProjectSnapshot[],
@@ -941,10 +840,7 @@ export async function executeScheduledCrawlAndAnalyze(
       totalFail,
       totalOpenTasks,
       projectResults,
-      emailStatus:
-        cfg.recipientEmail && isValidEmailAddress(cfg.recipientEmail)
-          ? 'pending_confirmation'
-          : 'not_sent',
+      emailStatus: 'not_sent',
       emailRecipient: cfg.recipientEmail || undefined,
     };
 
