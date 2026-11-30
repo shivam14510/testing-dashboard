@@ -209,6 +209,12 @@ export interface Project {
   clientReport?: any;
   discoveredPages?: DomainCrawledPage[];
   qaTasks?: QaActionTask[];
+  contentCopy?: {
+    headline: string;
+    subheadline: string;
+    primaryCTA: string;
+    valueProps: string[];
+  };
   monitoring?: {
     uptime: number; // e.g. 99.98
     responseTimeMs: number;

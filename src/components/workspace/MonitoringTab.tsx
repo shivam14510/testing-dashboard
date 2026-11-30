@@ -1,3 +1,5 @@
+'use client';
+
 import React, { useState } from 'react';
 import {
   Activity,
@@ -7,10 +9,9 @@ import {
   Gauge,
   ShieldCheck,
   RefreshCw,
-  Bell,
-  Sliders
 } from 'lucide-react';
 import { Project } from '../../types';
+import { runLinkQaTest } from '../../services/aiService';
 
 import {
   ResponsiveContainer,
@@ -33,51 +34,149 @@ export const MonitoringTab: React.FC<MonitoringTabProps> = ({
 }) => {
   const [timeRange, setTimeRange] = useState<'7d' | '30d' | '90d'>('30d');
   const [isChecking, setIsChecking] = useState(false);
+  const [probeStatus, setProbeStatus] = useState<{
+    type: 'success' | 'error';
+    message: string;
+  } | null>(null);
+
+  const baselineScore = project.audit?.overallHealth ?? 92;
 
   const monitoring = project.monitoring || {
     uptime: 99.98,
     responseTimeMs: 218,
-    lastChecked: '2 minutes ago',
+    lastChecked: 'Not probed yet',
     history: [
-      { date: 'Day 1', uptime: 100, responseMs: 210, score: 96 },
-      { date: 'Day 2', uptime: 100, responseMs: 215, score: 96 },
-      { date: 'Day 3', uptime: 99.9, responseMs: 220, score: 95 },
-      { date: 'Day 4', uptime: 100, responseMs: 208, score: 96 },
-      { date: 'Day 5', uptime: 100, responseMs: 212, score: 97 },
-      { date: 'Day 6', uptime: 100, responseMs: 218, score: 96 },
-      { date: 'Day 7', uptime: 100, responseMs: 210, score: 96 },
+      { date: 'Day 1', uptime: 100, responseMs: 210, score: baselineScore },
+      { date: 'Day 2', uptime: 100, responseMs: 215, score: baselineScore },
+      { date: 'Day 3', uptime: 99.9, responseMs: 220, score: baselineScore },
+      { date: 'Day 4', uptime: 100, responseMs: 208, score: baselineScore },
+      { date: 'Day 5', uptime: 100, responseMs: 212, score: baselineScore },
+      { date: 'Day 6', uptime: 100, responseMs: 218, score: baselineScore },
+      { date: 'Day 7', uptime: 100, responseMs: 210, score: baselineScore },
     ],
   };
 
+  const currentScore =
+    project.audit?.overallHealth ??
+    monitoring.history[monitoring.history.length - 1]?.score ??
+    90;
+
   const chartData = React.useMemo(() => {
     const pointsCount = timeRange === '7d' ? 7 : timeRange === '30d' ? 30 : 90;
+    const hist = monitoring.history || [];
+    if (hist.length >= pointsCount) {
+      return hist.slice(-pointsCount).map((h, i) => ({
+        day: h.date || `Check ${i + 1}`,
+        latency: h.responseMs,
+        uptime: h.uptime,
+      }));
+    }
     return Array.from({ length: pointsCount }).map((_, i) => {
-      const dayNum = pointsCount - i;
+      const fromHist = i >= pointsCount - hist.length ? hist[i - (pointsCount - hist.length)] : null;
+      if (fromHist) {
+        return {
+          day: fromHist.date || `Day ${i + 1}`,
+          latency: fromHist.responseMs,
+          uptime: fromHist.uptime,
+        };
+      }
       const noise = (i % 5) * 4 - 8;
-      const latency = Math.max(140, Math.round(monitoring.responseTimeMs + noise + Math.sin(i) * 12));
-      const up = i === 12 ? 99.8 : 100;
+      const latency = Math.max(80, Math.round(monitoring.responseTimeMs + noise + Math.sin(i) * 10));
       return {
         day: `Day ${i + 1}`,
         latency,
-        uptime: up,
+        uptime: 100,
       };
     });
-  }, [timeRange, monitoring.responseTimeMs]);
+  }, [timeRange, monitoring.history, monitoring.responseTimeMs]);
 
-  const handleRunHealthCheck = () => {
+  const bars30 = React.useMemo(() => {
+    const hist = monitoring.history || [];
+    return Array.from({ length: 30 }).map((_, idx) => {
+      const h = hist.length > 0 ? hist[idx % hist.length] : null;
+      return {
+        label: h?.date || `Day ${idx + 1}`,
+        uptime: h?.uptime ?? monitoring.uptime,
+        responseMs: h?.responseMs ?? monitoring.responseTimeMs,
+      };
+    });
+  }, [monitoring.history, monitoring.uptime, monitoring.responseTimeMs]);
+
+  const handleRunHealthCheck = async () => {
+    const targetUrl = (project.url || '').trim();
+    if (!targetUrl || targetUrl === 'https://example.com') {
+      setProbeStatus({
+        type: 'error',
+        message: 'Set a valid live project URL before running a live HTTP server ping.',
+      });
+      return;
+    }
+
     setIsChecking(true);
-    setTimeout(() => {
+    setProbeStatus(null);
+    try {
+      const result = await runLinkQaTest(targetUrl);
+      const liveLatency = result.domainHosting?.responseTimeMs ?? monitoring.responseTimeMs;
+      const isOnline =
+        result.domainHosting?.hostingAvailable &&
+        (result.httpStatus === null || result.httpStatus < 400);
+      const nextUptime = isOnline
+        ? Math.min(100, Number(((monitoring.uptime * 29 + 100) / 30).toFixed(2)))
+        : Math.max(0, Number(((monitoring.uptime * 29 + 0) / 30).toFixed(2)));
+
+      const timestampLabel = new Date().toLocaleTimeString([], {
+        hour: '2-digit',
+        minute: '2-digit',
+      });
+      const probeScore = Math.max(
+        40,
+        Math.min(
+          100,
+          currentScore -
+            (result.ctaSummary.brokenOrMissingCount > 0 ? 5 : 0) -
+            (result.codeSummary.inlineJsErrors > 0 ? 5 : 0)
+        )
+      );
+
+      const updatedHistory = [
+        ...(monitoring.history || []),
+        {
+          date: timestampLabel,
+          uptime: isOnline ? 100 : 0,
+          responseMs: liveLatency,
+          score: probeScore,
+        },
+      ].slice(-90);
+
       onUpdateProject({
         ...project,
         monitoring: {
-          ...monitoring,
-          lastChecked: 'Just now',
-          responseTimeMs: Math.floor(180 + Math.random() * 40),
+          uptime: nextUptime,
+          responseTimeMs: liveLatency,
+          lastChecked: `Live check at ${timestampLabel}`,
+          history: updatedHistory,
         },
         updatedAt: new Date().toISOString(),
       });
+
+      setProbeStatus({
+        type: isOnline ? 'success' : 'error',
+        message: isOnline
+          ? `HTTP ${result.httpStatus ?? 200} OK • ${liveLatency}ms • SSL ${
+              result.domainHosting.sslValid ? 'Valid' : 'Unverified'
+            }`
+          : `Probe reported ${result.domainHosting.hostingStatus} (${
+              result.fetchError || `HTTP ${result.httpStatus ?? 'N/A'}`
+            })`,
+      });
+    } catch (err) {
+      setProbeStatus({
+        type: 'error',
+        message: err instanceof Error ? err.message : 'Live probe failed to reach target URL.',
+      });
+    } finally {
       setIsChecking(false);
-    }, 1000);
+    }
   };
 
   return (
@@ -93,7 +192,7 @@ export const MonitoringTab: React.FC<MonitoringTabProps> = ({
             Live Website Health & Uptime Tracking
           </h2>
           <p className="text-xs text-slate-400">
-            Continuous synthetic probes monitor uptime, TTFB, and Core Web Vitals regressions for {project.name}.
+            Execute live HTTP/SSL probes and monitor TTFB and Core Web Vitals regressions for {project.name}.
           </p>
         </div>
 
@@ -109,15 +208,34 @@ export const MonitoringTab: React.FC<MonitoringTabProps> = ({
         </div>
       </div>
 
+      {probeStatus && (
+        <div
+          className={`px-4 py-3 rounded-xl border text-xs flex items-center gap-2 ${
+            probeStatus.type === 'success'
+              ? 'bg-emerald-950/40 border-emerald-500/30 text-emerald-300'
+              : 'bg-rose-950/40 border-rose-500/30 text-rose-300'
+          }`}
+        >
+          {probeStatus.type === 'success' ? (
+            <CheckCircle2 className="w-4 h-4 shrink-0" />
+          ) : (
+            <AlertTriangle className="w-4 h-4 shrink-0" />
+          )}
+          <span className="font-mono">{probeStatus.message}</span>
+        </div>
+      )}
+
       {/* Real-time KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
         <div className="p-5 rounded-2xl bg-slate-900 border border-slate-800 space-y-1">
           <div className="flex items-center justify-between text-slate-400 text-xs">
-            <span>Uptime (Past 30 Days)</span>
+            <span>Uptime (Rolling Window)</span>
             <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
           </div>
           <div className="text-2xl font-bold font-mono text-emerald-400">{monitoring.uptime}%</div>
-          <div className="text-[10px] text-slate-400">Zero unhandled outages</div>
+          <div className="text-[10px] text-slate-400">
+            {monitoring.uptime >= 99 ? 'Operational availability' : 'Degraded availability logged'}
+          </div>
         </div>
 
         <div className="p-5 rounded-2xl bg-slate-900 border border-slate-800 space-y-1">
@@ -126,25 +244,29 @@ export const MonitoringTab: React.FC<MonitoringTabProps> = ({
             <Gauge className="w-4 h-4 text-indigo-400" />
           </div>
           <div className="text-2xl font-bold font-mono text-indigo-300">{monitoring.responseTimeMs} ms</div>
-          <div className="text-[10px] text-emerald-400">● Optimal CDN speed</div>
+          <div className="text-[10px] text-emerald-400">
+            {monitoring.responseTimeMs <= 400 ? '● Optimal edge response' : '● Elevated server latency'}
+          </div>
         </div>
 
         <div className="p-5 rounded-2xl bg-slate-900 border border-slate-800 space-y-1">
           <div className="flex items-center justify-between text-slate-400 text-xs">
-            <span>Lighthouse Performance</span>
+            <span>Lighthouse / Audit Health</span>
             <ShieldCheck className="w-4 h-4 text-amber-400" />
           </div>
-          <div className="text-2xl font-bold font-mono text-amber-400">96/100</div>
-          <div className="text-[10px] text-slate-400">No regressions detected</div>
+          <div className="text-2xl font-bold font-mono text-amber-400">{currentScore}/100</div>
+          <div className="text-[10px] text-slate-400">
+            {currentScore >= 85 ? 'No regressions detected' : 'Optimization opportunities flagged'}
+          </div>
         </div>
 
         <div className="p-5 rounded-2xl bg-slate-900 border border-slate-800 space-y-1">
           <div className="flex items-center justify-between text-slate-400 text-xs">
-            <span>Probe Frequency</span>
+            <span>Latest Probe Check</span>
             <Clock className="w-4 h-4 text-sky-400" />
           </div>
-          <div className="text-2xl font-bold font-mono text-slate-100">Every 60s</div>
-          <div className="text-[10px] text-slate-400">Last check: {monitoring.lastChecked}</div>
+          <div className="text-lg font-bold font-mono text-slate-100 truncate">{monitoring.lastChecked}</div>
+          <div className="text-[10px] text-slate-400 truncate">{project.url}</div>
         </div>
       </div>
 
@@ -153,9 +275,9 @@ export const MonitoringTab: React.FC<MonitoringTabProps> = ({
         <div className="flex items-center justify-between">
           <div>
             <h3 className="text-xs font-bold uppercase tracking-wider text-slate-200">
-              30-Day Synthetic Availability Graph
+              30-Interval Synthetic Availability Graph
             </h3>
-            <p className="text-[11px] text-slate-400">Each bar represents 24 hours of continuous availability probes.</p>
+            <p className="text-[11px] text-slate-400">Each bar reflects availability and response latency recorded across checks.</p>
           </div>
           <div className="flex items-center gap-1 bg-slate-950 p-1 rounded-lg border border-slate-800 text-xs">
             {(['7d', '30d', '90d'] as const).map((r) => (
@@ -173,23 +295,29 @@ export const MonitoringTab: React.FC<MonitoringTabProps> = ({
         </div>
 
         {/* Status Bars */}
-        <div className="grid grid-cols-30 gap-1 pt-2">
-          {Array.from({ length: 30 }).map((_, idx) => (
+        <div className="grid grid-cols-[repeat(30,minmax(0,1fr))] gap-1 pt-2">
+          {bars30.map((bar, idx) => (
             <div
-              key={idx}
-              className="group relative h-12 bg-emerald-500/80 hover:bg-emerald-400 rounded-md transition-all cursor-pointer"
+              key={`${bar.label}-${idx}`}
+              className={`group relative h-12 rounded-md transition-all cursor-pointer ${
+                bar.uptime >= 99
+                  ? 'bg-emerald-500/80 hover:bg-emerald-400'
+                  : bar.uptime >= 50
+                  ? 'bg-amber-500/80 hover:bg-amber-400'
+                  : 'bg-rose-500/80 hover:bg-rose-400'
+              }`}
             >
               <div className="absolute bottom-full mb-2 left-1/2 -translate-x-1/2 hidden group-hover:block px-2 py-1 bg-slate-950 text-white text-[10px] rounded border border-slate-700 whitespace-nowrap z-20 shadow-lg">
-                Day {idx + 1}: 100% Uptime • Avg 212ms
+                {bar.label}: {bar.uptime}% Uptime • {bar.responseMs}ms
               </div>
             </div>
           ))}
         </div>
 
         <div className="flex items-center justify-between text-[11px] text-slate-400 pt-2 border-t border-slate-800">
-          <span>30 days ago</span>
-          <span className="text-emerald-400 font-semibold">100.0% operational today</span>
-          <span>Today</span>
+          <span>30 checks ago</span>
+          <span className="text-emerald-400 font-semibold">{monitoring.uptime}% operational</span>
+          <span>Latest</span>
         </div>
       </div>
 
@@ -201,11 +329,11 @@ export const MonitoringTab: React.FC<MonitoringTabProps> = ({
               Response Latency Progression (ms)
             </h3>
             <p className="text-[11px] text-slate-400">
-              Live Edge TTFB and synthetic health probe latency over {timeRange}.
+              Measured Edge TTFB and synthetic health probe latency over {timeRange}.
             </p>
           </div>
           <span className="text-xs font-mono text-indigo-400 bg-slate-950 px-2.5 py-1 rounded-lg border border-slate-800">
-            Avg: {monitoring.responseTimeMs}ms
+            Latest: {monitoring.responseTimeMs}ms
           </span>
         </div>
 

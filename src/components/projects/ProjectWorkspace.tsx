@@ -1,3 +1,5 @@
+'use client';
+
 import React, { useState, useEffect } from 'react';
 import {
   Sparkles,
@@ -27,7 +29,7 @@ import {
   ClipboardList,
   Plus,
 } from 'lucide-react';
-import { Project, AuditIssue, ProjectStage, QaActionTask } from '../../types';
+import { Project, AgencyBranding, AuditIssue, ProjectStage, QaActionTask } from '../../types';
 import { crawlDomainPagesApi } from '../../services/aiService';
 import { DiscoveryTab } from '../workspace/DiscoveryTab';
 import { AuditTab } from '../workspace/AuditTab';
@@ -73,6 +75,7 @@ export type WorkspaceSubTab =
 
 interface ProjectWorkspaceProps {
   project: Project;
+  agencyBranding?: AgencyBranding;
   initialTab?: WorkspaceSubTab;
   onUpdateProject: (updated: Project) => void;
   onBackToDashboard: () => void;
@@ -85,6 +88,7 @@ interface ProjectWorkspaceProps {
 
 export const ProjectWorkspace: React.FC<ProjectWorkspaceProps> = ({
   project,
+  agencyBranding,
   initialTab,
   onUpdateProject,
   onBackToDashboard,
@@ -526,9 +530,9 @@ export const ProjectWorkspace: React.FC<ProjectWorkspaceProps> = ({
                   </div>
                 ) : (
                   <div className="max-h-56 overflow-y-auto space-y-1.5 pr-1">
-                    {project.discoveredPages.map((pg) => (
+                    {project.discoveredPages.map((pg, idx) => (
                       <div
-                        key={pg.url}
+                        key={`${pg.url}-${idx}`}
                         className="px-3 py-2 rounded-lg bg-slate-950 border border-slate-800 flex items-center justify-between gap-2 text-xs"
                       >
                         <div className="min-w-0">
@@ -582,9 +586,9 @@ export const ProjectWorkspace: React.FC<ProjectWorkspaceProps> = ({
                   </div>
                 ) : (
                   <div className="max-h-56 overflow-y-auto space-y-1.5 pr-1">
-                    {project.qaTasks.map((t) => (
+                    {project.qaTasks.map((t, idx) => (
                       <div
-                        key={t.id}
+                        key={`${t.id}-${idx}`}
                         className="px-3 py-2 rounded-lg bg-slate-950 border border-slate-800 flex items-start justify-between gap-2 text-xs"
                       >
                         <div className="min-w-0 flex-1">
@@ -796,7 +800,11 @@ export const ProjectWorkspace: React.FC<ProjectWorkspaceProps> = ({
         )}
 
         {activeTab === 'Reports' && (
-          <ReportsTab project={project} />
+          <ReportsTab
+            project={project}
+            agencyBranding={agencyBranding}
+            onUpdateProject={onUpdateProject}
+          />
         )}
 
         {activeTab === 'Delivery' && (

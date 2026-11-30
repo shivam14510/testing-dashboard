@@ -102,6 +102,7 @@ export async function analyzeWebsiteUrl(url: string): Promise<AuditData> {
   }
 
   // Client-side fallback
+  const fbTag = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
   return {
     overallHealth: 78,
     categories: {
@@ -132,7 +133,7 @@ export async function analyzeWebsiteUrl(url: string): Promise<AuditData> {
     },
     issues: [
       {
-        id: 'iss-fb-1',
+        id: `iss-fb-${fbTag}-1`,
         category: 'Performance',
         severity: 'Critical',
         title: 'Uncompressed hero image slows Largest Contentful Paint',
@@ -145,7 +146,7 @@ export async function analyzeWebsiteUrl(url: string): Promise<AuditData> {
         fixed: false,
       },
       {
-        id: 'iss-fb-2',
+        id: `iss-fb-${fbTag}-2`,
         category: 'CRO',
         severity: 'High',
         title: 'No sticky CTA on mobile devices',
@@ -158,7 +159,7 @@ export async function analyzeWebsiteUrl(url: string): Promise<AuditData> {
         fixed: false,
       },
       {
-        id: 'iss-fb-3',
+        id: `iss-fb-${fbTag}-3`,
         category: 'SEO',
         severity: 'Medium',
         title: 'Missing Schema.org JSON-LD Structured Data',
@@ -555,5 +556,45 @@ export async function crawlDomainPagesApi(
     baseUrl: data.baseUrl || url,
     rootDomain: data.rootDomain || url,
     pages: (data.pages || []) as DomainCrawledPage[],
+  };
+}
+
+export async function enhanceProjectCopy(payload: {
+  projectName: string;
+  industry: string;
+  targetAudience?: string;
+  headline: string;
+  subheadline: string;
+  primaryCTA: string;
+  valueProps: string[];
+}): Promise<{
+  headline: string;
+  subheadline: string;
+  primaryCTA: string;
+  valueProps: string[];
+}> {
+  try {
+    const res = await fetch('/api/ai/enhance-copy', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    if (res.ok) {
+      const data = await res.json();
+      if (data.copy) return data.copy;
+    }
+  } catch (e) {
+    console.warn('API enhance copy fallback engaged:', e);
+  }
+
+  return {
+    headline: `Architecting the Future of High-Impact ${payload.industry || 'Digital'} Excellence.`,
+    subheadline: `Precision-engineered solutions for ${payload.projectName || 'your brand'} designed to elevate market authority and drive measurable conversions.`,
+    primaryCTA: payload.primaryCTA || 'Schedule Consultation',
+    valueProps: [
+      'Elite Architecture: Purpose-built for maximum reliability and conversion velocity.',
+      'Data-Driven Results: Backed by continuous Core Web Vitals optimization and CRO.',
+      'VIP Experience: White-glove implementation with ongoing strategic support.',
+    ],
   };
 }

@@ -1,3 +1,5 @@
+'use client';
+
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   CalendarClock,
@@ -697,11 +699,11 @@ export const TestScheduleView: React.FC<TestScheduleViewProps> = ({
                 <p className="text-xs text-slate-500">No projects in workspace yet.</p>
               ) : (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-40 overflow-y-auto pr-1">
-                  {projects.map((p) => {
+                  {projects.map((p, idx) => {
                     const checked = config.selectedProjectIds.includes(p.id);
                     return (
                       <label
-                        key={p.id}
+                        key={`${p.id}-${idx}`}
                         className="flex items-center gap-2.5 px-3 py-2 rounded-lg bg-[#090D16] border border-slate-800 cursor-pointer hover:border-slate-700"
                       >
                         <input
@@ -767,11 +769,11 @@ export const TestScheduleView: React.FC<TestScheduleViewProps> = ({
                     Saved Link Lists ({config.selectedLinkListIds.length} selected)
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-36 overflow-y-auto pr-1">
-                    {savedLinkLists.map((list) => {
+                    {savedLinkLists.map((list, idx) => {
                       const checked = config.selectedLinkListIds.includes(list.id);
                       return (
                         <label
-                          key={list.id}
+                          key={`${list.id}-${idx}`}
                           className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-[#090D16] border border-slate-800 cursor-pointer hover:border-slate-700"
                         >
                           <div className="flex items-center gap-2.5 min-w-0">
@@ -942,12 +944,12 @@ export const TestScheduleView: React.FC<TestScheduleViewProps> = ({
             </div>
 
             <div className="space-y-2 max-h-[540px] overflow-y-auto pr-1">
-              {reports.map((rep) => {
+              {reports.map((rep, idx) => {
                 const active = selectedReport?.id === rep.id;
                 const repStats = extractCleanReportLinks(rep);
                 return (
                   <div
-                    key={rep.id}
+                    key={`${rep.id}-${idx}`}
                     onClick={() => setSelectedReportId(rep.id)}
                     className={`p-3 rounded-lg border cursor-pointer transition-colors ${
                       active
@@ -1167,9 +1169,9 @@ export const TestScheduleView: React.FC<TestScheduleViewProps> = ({
                     </div>
                   )}
 
-                  {groupErrors.map((gErr) => (
+                  {groupErrors.map((gErr, idx) => (
                     <div
-                      key={gErr.id}
+                      key={`${gErr.id}-${idx}`}
                       className="p-3.5 rounded-lg bg-[#090D16] border border-red-900/60 space-y-2"
                     >
                       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2 border-b border-slate-800">
@@ -1209,13 +1211,13 @@ export const TestScheduleView: React.FC<TestScheduleViewProps> = ({
                     </div>
                   ))}
 
-                  {visibleLinkSummaries.map(({ id, summary: s }) => {
+                  {visibleLinkSummaries.map(({ id, summary: s }, vIdx) => {
                     const showPassLinks = Boolean(expandedPassRedirects[id]);
 
                     if (s.passed) {
                       return (
                         <div
-                          key={id}
+                          key={`${id}-${vIdx}`}
                           className="px-3.5 py-2.5 rounded-lg bg-[#090D16] border border-slate-800/90 space-y-1.5"
                         >
                           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
@@ -1269,8 +1271,8 @@ export const TestScheduleView: React.FC<TestScheduleViewProps> = ({
 
                           {showPassLinks && s.redirects.mode === 'different' && (
                             <div className="pl-6 pt-1 space-y-1 text-[11px] text-slate-400 border-t border-slate-800/70">
-                              {s.redirects.differentUrls.map((d) => (
-                                <div key={d.url} className="flex items-center gap-1.5 truncate">
+                              {s.redirects.differentUrls.map((d, idx) => (
+                                <div key={`${d.url}-${idx}`} className="flex items-center gap-1.5 truncate">
                                   <ArrowRight className="w-3 h-3 text-slate-500 shrink-0" />
                                   <a
                                     href={d.url}
@@ -1295,7 +1297,7 @@ export const TestScheduleView: React.FC<TestScheduleViewProps> = ({
 
                     return (
                       <div
-                        key={id}
+                        key={`${id}-${vIdx}`}
                         className="p-3.5 rounded-lg bg-[#090D16] border border-red-900/60 space-y-2.5"
                       >
                         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2 border-b border-slate-800">
@@ -1368,8 +1370,8 @@ export const TestScheduleView: React.FC<TestScheduleViewProps> = ({
 
                               {s.redirects.mode === 'different' && (
                                 <ul className="pl-4 space-y-0.5 text-[11px] text-slate-300 list-disc">
-                                  {s.redirects.differentUrls.map((d) => (
-                                    <li key={d.url} className="break-all">
+                                  {s.redirects.differentUrls.map((d, idx) => (
+                                    <li key={`${d.url}-${idx}`} className="break-all">
                                       <a
                                         href={d.url}
                                         target="_blank"

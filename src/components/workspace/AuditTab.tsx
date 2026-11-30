@@ -1,3 +1,5 @@
+'use client';
+
 import React, { useState } from 'react';
 import {
   SearchCode,
@@ -284,9 +286,9 @@ export const AuditTab: React.FC<AuditTabProps> = ({
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-            {(audit.metrics || []).map((m) => (
+            {(audit.metrics || []).map((m, idx) => (
               <div
-                key={m.name}
+                key={`${m.name}-${idx}`}
                 className="p-3.5 rounded-xl bg-slate-950/70 border border-slate-800 space-y-1.5"
               >
                 <div className="flex items-center justify-between">
@@ -395,9 +397,9 @@ export const AuditTab: React.FC<AuditTabProps> = ({
               <div>No issues found matching the selected filters.</div>
             </div>
           ) : (
-            filteredIssues.map((issue) => (
+            filteredIssues.map((issue, idx) => (
               <div
-                key={issue.id}
+                key={`${issue.id}-${idx}`}
                 className={`p-5 rounded-2xl bg-slate-900 border transition-all space-y-3 ${
                   issue.fixed
                     ? 'border-emerald-500/30 opacity-70'

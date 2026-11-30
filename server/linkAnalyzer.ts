@@ -9,7 +9,7 @@ import type {
   LinkTestDomainHosting,
   LinkTestCodeError,
   DomainCrawledPage,
-} from '../src/types/index.js';
+} from '../src/types';
 
 const BROWSER_HEADERS: Record<string, string> = {
   'User-Agent':

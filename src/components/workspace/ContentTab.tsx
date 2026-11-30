@@ -1,14 +1,16 @@
-import React, { useState } from 'react';
+'use client';
+
+import React, { useState, useEffect } from 'react';
 import {
   FileText,
   Sparkles,
   Save,
-  RefreshCw,
-  Zap,
   CheckCircle2,
-  ArrowRight
+  ArrowRight,
+  Code2,
 } from 'lucide-react';
 import { Project } from '../../types';
+import { enhanceProjectCopy } from '../../services/aiService';
 
 interface ContentTabProps {
   project: Project;
@@ -16,46 +18,171 @@ interface ContentTabProps {
   onNavigateToTab: (tabName: string) => void;
 }
 
+function getDefaultCopy(project: Project) {
+  return {
+    headline:
+      project.contentCopy?.headline ||
+      `Experience the Pinnacle of ${project.industry || 'Digital'} Excellence.`,
+    subheadline:
+      project.contentCopy?.subheadline ||
+      project.primaryGoal ||
+      `Bespoke digital experiences, precision architecture, and measurable outcomes tailored for ${project.targetAudience || 'discerning clients'}.`,
+    primaryCTA: project.contentCopy?.primaryCTA || project.mainCTA || 'Schedule Consultation',
+    valueProps:
+      project.contentCopy?.valueProps?.length === 3
+        ? project.contentCopy.valueProps
+        : [
+            'Tailored Solutions: Personalized strategy built around your exact outcomes.',
+            'Proven Track Record: Verified client satisfaction and measurable conversion growth.',
+            'Rapid Execution: Dedicated priority onboarding and zero-downtime integration.',
+          ],
+  };
+}
+
+function syncCopyIntoHtml(
+  html: string,
+  copy: { headline: string; subheadline: string; primaryCTA: string },
+  previousCTA?: string
+): string {
+  if (!html) return html;
+  let next = html;
+  // Replace first hero h1 text if simple inner text or keep existing inner markup replaced cleanly
+  if (/<h1[^>]*>[\s\S]*?<\/h1>/i.test(next)) {
+    next = next.replace(
+      /(<h1[^>]*>)[\s\S]*?(<\/h1>)/i,
+      `$1${copy.headline}$2`
+    );
+  }
+  // Replace CTA text occurrences if exact previousCTA exists
+  if (previousCTA && previousCTA.trim() && previousCTA !== copy.primaryCTA) {
+    const escaped = previousCTA.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    next = next.replace(new RegExp(escaped, 'g'), copy.primaryCTA);
+  }
+  return next;
+}
+
 export const ContentTab: React.FC<ContentTabProps> = ({
   project,
   onUpdateProject,
   onNavigateToTab,
 }) => {
-  const [headline, setHeadline] = useState(
-    `Experience the Pinnacle of ${project.industry} Excellence.`
-  );
-  const [subheadline, setSubheadline] = useState(
-    `Bespoke digital experiences, clinical precision, and transformative outcomes tailored for discerning clients.`
-  );
-  const [primaryCTA, setPrimaryCTA] = useState(project.mainCTA || 'Schedule Consultation');
-  const [valueProps, setValueProps] = useState([
-    'Tailored Solutions: Personalized strategy built around your exact outcomes.',
-    'Proven Track Record: 99.4% client satisfaction and verified measurable growth.',
-    'Rapid Execution: Dedicated priority onboarding and zero-downtime integration.',
-  ]);
+  const initial = getDefaultCopy(project);
+  const [headline, setHeadline] = useState(initial.headline);
+  const [subheadline, setSubheadline] = useState(initial.subheadline);
+  const [primaryCTA, setPrimaryCTA] = useState(initial.primaryCTA);
+  const [valueProps, setValueProps] = useState<string[]>(initial.valueProps);
   const [saved, setSaved] = useState(false);
   const [isEnhancing, setIsEnhancing] = useState(false);
+  const [statusMessage, setStatusMessage] = useState<string | null>(null);
 
-  const handleEnhanceWithAI = () => {
+  useEffect(() => {
+    const next = getDefaultCopy(project);
+    setHeadline(next.headline);
+    setSubheadline(next.subheadline);
+    setPrimaryCTA(next.primaryCTA);
+    setValueProps(next.valueProps);
+  }, [project.id]);
+
+  const handleEnhanceWithAI = async () => {
     setIsEnhancing(true);
-    setTimeout(() => {
-      setHeadline(`Architecting the Future of High-Impact ${project.industry}.`);
-      setSubheadline(
-        `Precision-engineered solutions designed to elevate your brand authority and drive measurable high-ticket conversions.`
-      );
-      setValueProps([
-        'Elite Architecture: Purpose-built for maximum reliability and conversion velocity.',
-        'Data-Driven Results: Backed by continuous Core Web Vitals optimization and CRO.',
-        'VIP Experience: White-glove implementation with ongoing strategic support.',
-      ]);
-      setIsEnhancing(false);
+    setStatusMessage(null);
+    try {
+      const enhanced = await enhanceProjectCopy({
+        projectName: project.name,
+        industry: project.industry,
+        targetAudience: project.targetAudience,
+        headline,
+        subheadline,
+        primaryCTA,
+        valueProps,
+      });
+
+      setHeadline(enhanced.headline);
+      setSubheadline(enhanced.subheadline);
+      setPrimaryCTA(enhanced.primaryCTA);
+      setValueProps(enhanced.valueProps);
+
+      const contentCopy = {
+        headline: enhanced.headline,
+        subheadline: enhanced.subheadline,
+        primaryCTA: enhanced.primaryCTA,
+        valueProps: enhanced.valueProps,
+      };
+
+      const mainHtml = project.codeFiles?.[0]?.content || '';
+      const patchedHtml = syncCopyIntoHtml(mainHtml, contentCopy, project.mainCTA);
+      const updatedCodeFiles =
+        mainHtml && patchedHtml !== mainHtml && project.codeFiles
+          ? project.codeFiles.map((f, idx) =>
+              idx === 0 ? { ...f, content: patchedHtml } : f
+            )
+          : project.codeFiles;
+
+      onUpdateProject({
+        ...project,
+        mainCTA: enhanced.primaryCTA,
+        contentCopy,
+        codeFiles: updatedCodeFiles,
+        updatedAt: new Date().toISOString(),
+      });
+
       setSaved(true);
+      setStatusMessage('AI copy enhanced and synced to project workspace.');
       setTimeout(() => setSaved(false), 2500);
-    }, 1000);
+    } catch {
+      setStatusMessage('Failed to enhance copy. Please try again.');
+    } finally {
+      setIsEnhancing(false);
+    }
   };
 
   const handleSave = () => {
+    const contentCopy = {
+      headline: headline.trim(),
+      subheadline: subheadline.trim(),
+      primaryCTA: primaryCTA.trim(),
+      valueProps: valueProps.map((v) => v.trim()),
+    };
+
+    const mainHtml = project.codeFiles?.[0]?.content || '';
+    const patchedHtml = syncCopyIntoHtml(mainHtml, contentCopy, project.mainCTA);
+    const htmlChanged = Boolean(mainHtml && patchedHtml !== mainHtml);
+    const updatedCodeFiles =
+      htmlChanged && project.codeFiles
+        ? project.codeFiles.map((f, idx) =>
+            idx === 0 ? { ...f, content: patchedHtml } : f
+          )
+        : project.codeFiles;
+
+    const updatedVersions =
+      htmlChanged && updatedCodeFiles
+        ? [
+            {
+              id: `ver-${Date.now()}`,
+              timestamp: new Date().toISOString(),
+              author: 'Content Matrix',
+              summary: `Updated hero headline & primary CTA ("${contentCopy.primaryCTA}")`,
+              files: updatedCodeFiles,
+            },
+            ...(project.codeVersions || []),
+          ]
+        : project.codeVersions;
+
+    onUpdateProject({
+      ...project,
+      mainCTA: contentCopy.primaryCTA || project.mainCTA,
+      contentCopy,
+      codeFiles: updatedCodeFiles,
+      codeVersions: updatedVersions,
+      updatedAt: new Date().toISOString(),
+    });
+
     setSaved(true);
+    setStatusMessage(
+      htmlChanged
+        ? 'Content saved and synced to index.html.'
+        : 'Content matrix saved to project workspace.'
+    );
     setTimeout(() => setSaved(false), 2000);
   };
 
@@ -76,7 +203,7 @@ export const ContentTab: React.FC<ContentTabProps> = ({
           </p>
         </div>
 
-        <div className="flex items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2.5">
           <button
             onClick={handleEnhanceWithAI}
             disabled={isEnhancing}
@@ -90,11 +217,27 @@ export const ContentTab: React.FC<ContentTabProps> = ({
             onClick={handleSave}
             className="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition-colors flex items-center gap-1.5"
           >
-            <Save className="w-3.5 h-3.5" />
-            <span>{saved ? 'Saved!' : 'Save Content'}</span>
+            {saved ? <CheckCircle2 className="w-3.5 h-3.5" /> : <Save className="w-3.5 h-3.5" />}
+            <span>{saved ? 'Saved & Synced!' : 'Save & Sync Copy'}</span>
+          </button>
+
+          <button
+            onClick={() => onNavigateToTab('Development')}
+            className="px-3.5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold border border-slate-700 flex items-center gap-1.5 transition-colors"
+          >
+            <Code2 className="w-3.5 h-3.5 text-indigo-400" />
+            <span>Preview in Dev Studio</span>
+            <ArrowRight className="w-3.5 h-3.5" />
           </button>
         </div>
       </div>
+
+      {statusMessage && (
+        <div className="px-4 py-2.5 rounded-xl bg-emerald-950/40 border border-emerald-500/30 text-emerald-300 text-xs flex items-center gap-2">
+          <CheckCircle2 className="w-4 h-4 shrink-0" />
+          <span>{statusMessage}</span>
+        </div>
+      )}
 
       {/* Inputs Form */}
       <div className="p-6 rounded-2xl bg-slate-900 border border-slate-800 space-y-5 text-xs">

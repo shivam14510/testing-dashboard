@@ -1,0 +1,62 @@
+{
+  "config": {
+    "id": "sched-default",
+    "name": "All Projects & Links Automated Analysis",
+    "enabled": false,
+    "frequency": "daily",
+    "customIntervalMinutes": 60,
+    "runTimeOfDay": "09:00",
+    "dayOfWeek": 1,
+    "targetMode": "projects_and_links",
+    "projectScope": "all_active",
+    "selectedProjectIds": [],
+    "customLinks": [],
+    "selectedLinkListIds": [],
+    "linkTestMode": "qa_only",
+    "maxPagesPerProject": 20,
+    "recipientEmail": "",
+    "includePdfAttachment": true,
+    "autoEmailViaSmtp": true,
+    "autoSyncToProjects": true,
+    "lastRunAt": null,
+    "nextRunAt": null,
+    "updatedAt": "2026-11-28T10:26:50.100Z"
+  },
+  "projects": [
+    {
+      "id": "proj-1795687983958",
+      "name": "Aditya Kundali",
+      "clientName": "Sanjeev Sakshi thakur",
+      "url": "https://workshop.adityakundali.com/",
+      "stage": "Discovery"
+    },
+    {
+      "id": "proj-1795677028642",
+      "name": "Reiki & Mind Power",
+      "clientName": "Dr. Puran Ji",
+      "url": "https://grow.askpuran.com/",
+      "stage": "Development"
+    }
+  ],
+  "savedLinkLists": [
+    {
+      "id": "list-1795674813327",
+      "name": "Link List (10 URLs)",
+      "urls": [
+        "https://grow.askpuran.com/",
+        "https://grow.askpuran.com/reiki-fb/",
+        "https://grow.askpuran.com/reiki-ga/",
+        "https://grow.askpuran.com/reiki-new-og/",
+        "https://grow.askpuran.com/reiki-new-ga/",
+        "https://grow.askpuran.com/reiki-new-fb/",
+        "https://grow.askpuran.com/women-specific-wnfb/",
+        "https://grow.askpuran.com/women-specific-wnga/",
+        "https://grow.askpuran.com/reiki-master-healer-workshop/",
+        "https://fabricainternational.com/"
+      ],
+      "createdAt": "2026-11-26T06:33:33.327Z",
+      "updatedAt": "2026-11-26T06:33:44.185Z"
+    }
+  ],
+  "reports": []
+}

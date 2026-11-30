@@ -565,9 +565,12 @@ export function buildCompleteFullPageWebsite(params: {
           Contact our team today to review custom design directions and receive a comprehensive executive roadmap for ${name}.
         </p>
         <div class="flex flex-col sm:flex-row items-center justify-center gap-4">
-          <a href="#" onclick="alert('Thank you for your interest! A senior partner will contact you within 2 hours.'); return false;" class="w-full sm:w-auto px-10 py-4 rounded-full bg-gradient-to-r from-amber-400 to-amber-500 hover:from-amber-300 hover:to-amber-400 text-slate-950 font-bold text-sm shadow-2xl shadow-amber-500/30 transition-all active:scale-95">
+          <button type="button" id="cta-primary-trigger" class="w-full sm:w-auto px-10 py-4 rounded-full bg-gradient-to-r from-amber-400 to-amber-500 hover:from-amber-300 hover:to-amber-400 text-slate-950 font-bold text-sm shadow-2xl shadow-amber-500/30 transition-all active:scale-95">
             ${cta} Now →
-          </a>
+          </button>
+        </div>
+        <div id="cta-confirm-msg" class="hidden max-w-md mx-auto p-3 rounded-xl bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-xs font-medium">
+          Thank you for your interest! Our senior partner will contact you within 2 hours.
         </div>
         <div class="text-xs text-slate-500 flex items-center justify-center gap-4 pt-4">
           <span>🔒 256-Bit SSL Encrypted</span>
@@ -652,6 +655,14 @@ export function buildCompleteFullPageWebsite(params: {
         }
       });
     });
+    // Primary CTA confirmation message
+    const ctaBtn = document.getElementById('cta-primary-trigger');
+    const ctaMsg = document.getElementById('cta-confirm-msg');
+    if (ctaBtn && ctaMsg) {
+      ctaBtn.addEventListener('click', () => {
+        ctaMsg.classList.remove('hidden');
+      });
+    }
   </script>
 </body>
 </html>`;

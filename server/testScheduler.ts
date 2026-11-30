@@ -1,16 +1,16 @@
 import fs from 'fs';
 import path from 'path';
 import nodemailer from 'nodemailer';
-import { analyzeBatchLinksQa, sanitizeInputUrl } from './linkAnalyzer.js';
+import { analyzeBatchLinksQa, sanitizeInputUrl } from './linkAnalyzer';
 import {
   buildSiteOptimizationReport,
   generateTasksFromQaResults,
-} from '../src/utils/siteOptimizationBuilder.js';
+} from '../src/utils/siteOptimizationBuilder';
 import {
   canonicalUrlKey,
   dedupeAndFilterLinkResults,
   summarizeLinkAnalysis,
-} from '../src/utils/linkAnalysisSummary.js';
+} from '../src/utils/linkAnalysisSummary';
 import type {
   MultiLinkTestResult,
   SavedLinkList,
@@ -19,7 +19,7 @@ import type {
   SchedulerProjectSnapshot,
   SchedulerRunProgress,
   TestScheduleConfig,
-} from '../src/types/index.js';
+} from '../src/types';
 
 const STATE_DIR = process.cwd();
 const STATE_FILE = path.resolve(STATE_DIR, '.scheduler-state.json');
@@ -58,25 +58,43 @@ function createDefaultConfig(): TestScheduleConfig {
   };
 }
 
-let state: PersistedSchedulerState = {
-  config: createDefaultConfig(),
-  projects: [],
-  savedLinkLists: [],
-  reports: [],
+interface SchedulerGlobalStore {
+  state: PersistedSchedulerState;
+  progress: SchedulerRunProgress;
+  schedulerTimer: ReturnType<typeof setInterval> | null;
+  stateLoaded: boolean;
+}
+
+const globalForScheduler = globalThis as typeof globalThis & {
+  __webStudioScheduler?: SchedulerGlobalStore;
 };
 
-let progress: SchedulerRunProgress = {
-  isRunning: false,
-  currentProjectIndex: 0,
-  totalProjects: 0,
-  currentProjectName: '',
-  phase: 'Idle',
-  startedAt: null,
-};
+const store: SchedulerGlobalStore =
+  globalForScheduler.__webStudioScheduler ??
+  (globalForScheduler.__webStudioScheduler = {
+    state: {
+      config: createDefaultConfig(),
+      projects: [],
+      savedLinkLists: [],
+      reports: [],
+    },
+    progress: {
+      isRunning: false,
+      currentProjectIndex: 0,
+      totalProjects: 0,
+      currentProjectName: '',
+      phase: 'Idle',
+      startedAt: null,
+    },
+    schedulerTimer: null,
+    stateLoaded: false,
+  });
 
-let schedulerTimer: NodeJS.Timeout | null = null;
+const state = store.state;
 
 function loadStateFromDisk(): void {
+  if (store.stateLoaded) return;
+  store.stateLoaded = true;
   try {
     if (!STATE_FILE.startsWith(STATE_DIR + path.sep)) return;
     if (!fs.existsSync(STATE_FILE)) return;
@@ -222,11 +240,12 @@ export function isSmtpConfigured(): boolean {
 }
 
 export function getSchedulerState() {
+  loadStateFromDisk();
   return {
     config: state.config,
     reports: state.reports,
     projectsCount: state.projects.length,
-    progress,
+    progress: store.progress,
     smtpConfigured: isSmtpConfigured(),
   };
 }
@@ -235,6 +254,7 @@ export function syncSchedulerProjects(
   projects: SchedulerProjectSnapshot[],
   savedLinkLists?: SavedLinkList[]
 ): void {
+  loadStateFromDisk();
   state.projects = (projects || []).map((p) => ({
     id: String(p.id),
     name: String(p.name || 'Project'),
@@ -314,6 +334,7 @@ export function updateScheduleConfig(
   projects?: SchedulerProjectSnapshot[],
   savedLinkLists?: SavedLinkList[]
 ): TestScheduleConfig {
+  loadStateFromDisk();
   if (Array.isArray(projects) || Array.isArray(savedLinkLists)) {
     syncSchedulerProjects(projects ?? state.projects, savedLinkLists);
   }
@@ -331,6 +352,7 @@ export function updateScheduleConfig(
 }
 
 export function deleteScheduledReport(reportId: string): boolean {
+  loadStateFromDisk();
   const before = state.reports.length;
   state.reports = state.reports.filter((r) => r.id !== reportId);
   if (state.reports.length !== before) {
@@ -541,6 +563,7 @@ export async function sendScheduledReportViaSmtp(
   recipientEmail: string,
   agencyName?: string
 ): Promise<{ success: boolean; error?: string }> {
+  loadStateFromDisk();
   const report = state.reports.find((r) => r.id === reportId);
   if (!report) {
     return { success: false, error: 'Report not found' };
@@ -591,7 +614,8 @@ export async function executeScheduledCrawlAndAnalyze(
   overrideProjects?: SchedulerProjectSnapshot[],
   overrideLinkLists?: SavedLinkList[]
 ): Promise<ScheduledTestReport> {
-  if (progress.isRunning) {
+  loadStateFromDisk();
+  if (store.progress.isRunning) {
     throw new Error('A scheduled analysis run is already in progress.');
   }
 
@@ -616,7 +640,7 @@ export async function executeScheduledCrawlAndAnalyze(
   const startMs = Date.now();
   const totalSteps = candidateProjects.length + (candidateLinks.length > 0 ? 1 : 0);
 
-  progress = {
+  store.progress = {
     isRunning: true,
     currentProjectIndex: 0,
     totalProjects: totalSteps,
@@ -633,7 +657,7 @@ export async function executeScheduledCrawlAndAnalyze(
     for (let i = 0; i < candidateProjects.length; i++) {
       const proj = candidateProjects[i];
       stepCounter++;
-      progress = {
+      store.progress = {
         isRunning: true,
         currentProjectIndex: stepCounter,
         totalProjects: totalSteps,
@@ -716,7 +740,7 @@ export async function executeScheduledCrawlAndAnalyze(
     // 2. Analyze Multiple Custom Links & Saved Link Lists directly (no domain crawling)
     if (candidateLinks.length > 0) {
       stepCounter++;
-      progress = {
+      store.progress = {
         isRunning: true,
         currentProjectIndex: stepCounter,
         totalProjects: totalSteps,
@@ -866,7 +890,7 @@ export async function executeScheduledCrawlAndAnalyze(
 
     return state.reports[0];
   } finally {
-    progress = {
+    store.progress = {
       isRunning: false,
       currentProjectIndex: 0,
       totalProjects: 0,
@@ -880,13 +904,13 @@ export async function executeScheduledCrawlAndAnalyze(
 export function startBackgroundScheduler(): void {
   loadStateFromDisk();
 
-  if (schedulerTimer) {
-    clearInterval(schedulerTimer);
+  if (store.schedulerTimer) {
+    clearInterval(store.schedulerTimer);
   }
 
-  schedulerTimer = setInterval(() => {
+  store.schedulerTimer = setInterval(() => {
     const cfg = state.config;
-    if (!cfg.enabled || !cfg.nextRunAt || progress.isRunning) return;
+    if (!cfg.enabled || !cfg.nextRunAt || store.progress.isRunning) return;
 
     const dueMs = new Date(cfg.nextRunAt).getTime();
     if (!Number.isFinite(dueMs) || Date.now() < dueMs) return;

@@ -1,3 +1,5 @@
+'use client';
+
 import React, { useState } from 'react';
 import {
   Send,
@@ -59,7 +61,7 @@ export const DeliverHubView: React.FC<DeliverHubViewProps> = ({
 
   const handleUpdateApproval = (
     project: Project,
-    approvalStatus: 'Pending' | 'Approved' | 'Changes Requested'
+    approvalStatus: 'Pending' | 'Approved' | 'Approved with Revisions' | 'Changes Requested'
   ) => {
     if (!onUpdateProject) return;
     onUpdateProject({
@@ -174,7 +176,7 @@ export const DeliverHubView: React.FC<DeliverHubViewProps> = ({
           </div>
         ) : (
           <div className="space-y-3">
-            {filteredProjects.map((p) => {
+            {filteredProjects.map((p, idx) => {
               const isDelivered = p.stage === 'Delivered';
               const qaTotal = p.qaChecklist?.length || 0;
               const qaPassed = (p.qaChecklist || []).filter((q) => q.passed).length;
@@ -184,7 +186,7 @@ export const DeliverHubView: React.FC<DeliverHubViewProps> = ({
 
               return (
                 <div
-                  key={p.id}
+                  key={`${p.id}-${idx}`}
                   className={`p-4 rounded-xl border space-y-3 text-xs transition-colors ${
                     isDelivered
                       ? 'bg-slate-950/90 border-emerald-500/30'
@@ -215,13 +217,14 @@ export const DeliverHubView: React.FC<DeliverHubViewProps> = ({
                           onChange={(e) =>
                             handleUpdateApproval(
                               p,
-                              e.target.value as 'Pending' | 'Approved' | 'Changes Requested'
+                              e.target.value as 'Pending' | 'Approved' | 'Approved with Revisions' | 'Changes Requested'
                             )
                           }
                           className="px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-slate-200 text-xs focus:outline-none"
                           title="Update client approval status"
                         >
                           <option value="Pending">Approval: Pending</option>
+                          <option value="Approved with Revisions">Approved w/ Revisions</option>
                           <option value="Approved">Approval: Approved</option>
                           <option value="Changes Requested">Changes Requested</option>
                         </select>

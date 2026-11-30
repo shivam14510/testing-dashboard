@@ -1,3 +1,5 @@
+'use client';
+
 import React, { useState, useEffect, useRef } from 'react';
 import {
   Code2,
@@ -235,9 +237,9 @@ export const DevStudioTab: React.FC<DevStudioTabProps> = ({
                 <span>Files</span>
               </div>
               <div className="space-y-1">
-                {files.map((file) => (
+                {files.map((file, idx) => (
                   <button
-                    key={file.name}
+                    key={`${file.name}-${idx}`}
                     onClick={() => setActiveFileName(file.name)}
                     className={`w-full text-left px-2.5 py-1.5 rounded-lg text-xs font-mono flex items-center gap-2 transition-colors ${
                       activeFileName === file.name
@@ -259,9 +261,9 @@ export const DevStudioTab: React.FC<DevStudioTabProps> = ({
                 <span>Snapshots ({(project.codeVersions || []).length})</span>
               </div>
               <div className="max-h-36 overflow-y-auto space-y-1 text-[11px]">
-                {(project.codeVersions || []).slice(0, 4).map((ver) => (
+                {(project.codeVersions || []).slice(0, 4).map((ver, idx) => (
                   <button
-                    key={ver.id}
+                    key={`${ver.id}-${idx}`}
                     onClick={() => handleRollbackVersion(ver)}
                     className="w-full text-left p-1.5 rounded-lg bg-slate-900/60 hover:bg-slate-800 border border-slate-800/80 text-slate-300 hover:text-white transition-colors"
                   >

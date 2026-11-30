@@ -1,3 +1,5 @@
+'use client';
+
 import React, { useState } from 'react';
 import {
   FolderKanban,
@@ -307,14 +309,14 @@ export const ProjectsListView: React.FC<ProjectsListViewProps> = ({
 
       {/* Projects Grid */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-        {filtered.map((p) => {
+        {filtered.map((p, idx) => {
           const isDelivered = p.stage === 'Delivered';
           const openIssues = (p.audit?.issues || []).filter((i) => !i.fixed).length;
           const openTasks = (p.qaTasks || []).filter((t) => t.status !== 'done').length;
 
           return (
             <div
-              key={p.id}
+              key={`${p.id}-${idx}`}
               className={`p-5 rounded-2xl bg-slate-900 border transition-colors space-y-4 flex flex-col justify-between ${
                 isDelivered
                   ? 'border-emerald-500/30 hover:border-emerald-500/60'

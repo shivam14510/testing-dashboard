@@ -1,3 +1,5 @@
+'use client';
+
 import React, { useState, useRef, useEffect } from 'react';
 import {
   Sparkles,
@@ -58,9 +60,9 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
         ],
   });
 
-  const [messages, setMessages] = useState<ChatMessage[]>(() =>
-    buildWelcomeMessage(activeProject, totalProjects)
-  );
+  const [messages, setMessages] = useState<ChatMessage[]>(() => [
+    buildWelcomeMessage(activeProject, totalProjects),
+  ]);
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -186,9 +188,9 @@ export const AIAssistantDrawer: React.FC<AIAssistantDrawerProps> = ({
       )}
 
       <div ref={scrollRef} className="flex-1 overflow-y-auto p-4 space-y-4">
-        {messages.map((m) => (
+        {messages.map((m, mIdx) => (
           <div
-            key={m.id}
+            key={`${m.id}-${mIdx}`}
             className={`flex gap-3 ${m.sender === 'user' ? 'justify-end' : 'justify-start'}`}
           >
             {m.sender === 'assistant' && (

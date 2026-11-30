@@ -1,3 +1,5 @@
+'use client';
+
 import React, { useState } from 'react';
 import {
   Send,
@@ -17,6 +19,7 @@ import {
   ShieldAlert
 } from 'lucide-react';
 import { Project } from '../../types';
+import { buildExportBundleFiles, createZipBlob } from '../../utils/zipBuilder';
 
 interface DeliveryTabProps {
   project: Project;
@@ -32,27 +35,29 @@ export const DeliveryTab: React.FC<DeliveryTabProps> = ({
   onDeleteProject,
 }) => {
   const [isZipping, setIsZipping] = useState(false);
-  const [downloadSuccess, setDownloadSuccess] = useState(false);
+  const [downloadSuccess, setDownloadSuccess] = useState<string | null>(null);
   const [selectedFormat, setSelectedFormat] = useState<'standalone' | 'react' | 'vite'>('standalone');
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
 
   const handleDownloadZip = () => {
     setIsZipping(true);
-    setTimeout(() => {
-      // Create a client-side text file download for index.html as deliverable
-      const mainHtml = project.codeFiles?.find((f) => f.name === 'index.html')?.content || '';
+    try {
+      const bundle = buildExportBundleFiles(project, selectedFormat);
+      const zipBlob = createZipBlob(bundle.files);
+      const url = URL.createObjectURL(zipBlob);
       const element = document.createElement('a');
-      const file = new Blob([mainHtml], { type: 'text/html' });
-      element.href = URL.createObjectURL(file);
-      element.download = `${project.name.toLowerCase().replace(/\s+/g, '-')}-production-bundle.html`;
+      element.href = url;
+      element.download = bundle.filename;
       document.body.appendChild(element);
       element.click();
       document.body.removeChild(element);
+      URL.revokeObjectURL(url);
 
+      setDownloadSuccess(`${bundle.filename} (${bundle.files.length} files packaged)`);
+      setTimeout(() => setDownloadSuccess(null), 5000);
+    } finally {
       setIsZipping(false);
-      setDownloadSuccess(true);
-      setTimeout(() => setDownloadSuccess(false), 4000);
-    }, 1200);
+    }
   };
 
   const handleMarkDelivered = () => {
@@ -230,7 +235,7 @@ export const DeliveryTab: React.FC<DeliveryTabProps> = ({
         {downloadSuccess && (
           <div className="p-3 rounded-xl bg-emerald-950/40 border border-emerald-500/30 text-emerald-300 text-xs flex items-center gap-2 animate-in fade-in">
             <CheckCircle2 className="w-4 h-4" />
-            <span>Production package successfully generated and downloaded!</span>
+            <span>Generated &amp; downloaded ZIP bundle: <strong className="font-mono">{downloadSuccess}</strong></span>
           </div>
         )}
       </div>

@@ -1,3 +1,5 @@
+'use client';
+
 import React, { useState, useEffect } from 'react';
 import {
   Link2,
@@ -126,22 +128,8 @@ export const MultiLinkTester: React.FC<MultiLinkTesterProps> = ({
   const [bulkPasteInput, setBulkPasteInput] = useState('');
   const [showBulkPaste, setShowBulkPaste] = useState(true);
 
-  const [queue, setQueue] = useState<QueueItem[]>(() => {
-    try {
-      const raw = localStorage.getItem(STORAGE_KEYS.ACTIVE_LINK_QUEUE);
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed)) return parsed;
-      }
-    } catch {
-      // ignore
-    }
-    return [];
-  });
-
-  const [internalSavedLists, setInternalSavedLists] = useState<SavedLinkList[]>(() =>
-    loadSavedLinkLists()
-  );
+  const [queue, setQueue] = useState<QueueItem[]>([]);
+  const [internalSavedLists, setInternalSavedLists] = useState<SavedLinkList[]>([]);
   const savedLists = savedListsProp ?? internalSavedLists;
   const setSavedLists = (updater: React.SetStateAction<SavedLinkList[]>) => {
     const next = typeof updater === 'function' ? updater(savedLists) : updater;
@@ -153,9 +141,7 @@ export const MultiLinkTester: React.FC<MultiLinkTesterProps> = ({
     }
   };
 
-  const [internalSavedReports, setInternalSavedReports] = useState<SavedQaReport[]>(() =>
-    loadSavedQaReports()
-  );
+  const [internalSavedReports, setInternalSavedReports] = useState<SavedQaReport[]>([]);
   const savedReports = savedReportsProp ?? internalSavedReports;
   const setSavedReports = (updater: React.SetStateAction<SavedQaReport[]>) => {
     const next = typeof updater === 'function' ? updater(savedReports) : updater;
@@ -169,13 +155,8 @@ export const MultiLinkTester: React.FC<MultiLinkTesterProps> = ({
 
   const [newListName, setNewListName] = useState('');
   const [activeListId, setActiveListId] = useState<string>('');
-  const [reportTitle, setReportTitle] = useState<string>(() => {
-    try {
-      return localStorage.getItem(STORAGE_KEYS.ACTIVE_REPORT_TITLE) || '';
-    } catch {
-      return '';
-    }
-  });
+  const [reportTitle, setReportTitle] = useState<string>('');
+  const [isQueueHydrated, setIsQueueHydrated] = useState(false);
 
   const [isTesting, setIsTesting] = useState(false);
   const [progress, setProgress] = useState<{ done: number; total: number; currentUrl: string }>({
@@ -210,19 +191,38 @@ export const MultiLinkTester: React.FC<MultiLinkTesterProps> = ({
 
   useEffect(() => {
     try {
+      const rawQueue = localStorage.getItem(STORAGE_KEYS.ACTIVE_LINK_QUEUE);
+      if (rawQueue) {
+        const parsed = JSON.parse(rawQueue);
+        if (Array.isArray(parsed)) setQueue(parsed);
+      }
+      const savedTitle = localStorage.getItem(STORAGE_KEYS.ACTIVE_REPORT_TITLE);
+      if (savedTitle) setReportTitle(savedTitle);
+    } catch {
+      // ignore
+    }
+    setInternalSavedLists(loadSavedLinkLists());
+    setInternalSavedReports(loadSavedQaReports());
+    setIsQueueHydrated(true);
+  }, []);
+
+  useEffect(() => {
+    if (!isQueueHydrated) return;
+    try {
       localStorage.setItem(STORAGE_KEYS.ACTIVE_LINK_QUEUE, JSON.stringify(queue));
     } catch {
       // ignore
     }
-  }, [queue]);
+  }, [queue, isQueueHydrated]);
 
   useEffect(() => {
+    if (!isQueueHydrated) return;
     try {
       localStorage.setItem(STORAGE_KEYS.ACTIVE_REPORT_TITLE, reportTitle);
     } catch {
       // ignore
     }
-  }, [reportTitle]);
+  }, [reportTitle, isQueueHydrated]);
 
   useEffect(() => {
     if (pendingUrlToAdd) {
@@ -885,9 +885,9 @@ export const MultiLinkTester: React.FC<MultiLinkTesterProps> = ({
             </div>
 
             <div className="max-h-48 overflow-y-auto grid grid-cols-1 md:grid-cols-2 gap-1.5 pr-1">
-              {crawledPages.map((p) => (
+              {crawledPages.map((p, idx) => (
                 <label
-                  key={p.url}
+                  key={`${p.url}-${idx}`}
                   className="flex items-center gap-2.5 px-3 py-2 rounded-lg bg-slate-900 border border-slate-800 hover:border-slate-700 cursor-pointer text-xs"
                 >
                   <input
@@ -1024,9 +1024,9 @@ export const MultiLinkTester: React.FC<MultiLinkTesterProps> = ({
 
             {savedLists.length > 0 && (
               <div className="flex flex-wrap gap-2">
-                {savedLists.map((list) => (
+                {savedLists.map((list, idx) => (
                   <div
-                    key={list.id}
+                    key={`${list.id}-${idx}`}
                     className={`flex items-center gap-2 px-3 py-1.5 rounded-lg border text-xs ${
                       activeListId === list.id
                         ? 'bg-indigo-600/20 border-indigo-500/50 text-indigo-200'
@@ -1094,7 +1094,7 @@ export const MultiLinkTester: React.FC<MultiLinkTesterProps> = ({
               <div className="max-h-60 overflow-y-auto space-y-1.5 pr-1">
                 {queue.map((item, idx) => (
                   <div
-                    key={item.id}
+                    key={`${item.id}-${idx}`}
                     className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-slate-950 border border-slate-800 text-xs"
                   >
                     <label className="flex items-center gap-2.5 min-w-0 flex-1 cursor-pointer">
@@ -1186,9 +1186,9 @@ export const MultiLinkTester: React.FC<MultiLinkTesterProps> = ({
             </span>
           </div>
           <div className="flex flex-wrap gap-2">
-            {savedReports.map((rep) => (
+            {savedReports.map((rep, idx) => (
               <div
-                key={rep.id}
+                key={`${rep.id}-${idx}`}
                 className="flex items-center gap-2 px-3 py-2 rounded-lg bg-slate-950 border border-slate-800 text-xs"
               >
                 <button
@@ -1510,9 +1510,9 @@ export const MultiLinkTester: React.FC<MultiLinkTesterProps> = ({
                 </div>
               ) : (
                 <div className="divide-y divide-slate-800">
-                  {qaTasks.map((task) => (
+                  {qaTasks.map((task, idx) => (
                     <div
-                      key={task.id}
+                      key={`${task.id}-${idx}`}
                       className={`p-4 flex flex-col md:flex-row md:items-start justify-between gap-4 text-xs ${
                         task.status === 'done' ? 'opacity-60 bg-slate-950/30' : ''
                       }`}
@@ -1633,7 +1633,7 @@ export const MultiLinkTester: React.FC<MultiLinkTesterProps> = ({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-800">
-                  {filteredResults.map((res) => {
+                  {filteredResults.map((res, rIdx) => {
                     const isExpanded = expandedId === res.id;
                     const activeDetailTab: DetailSubTab = detailTabById[res.id] || 'cta';
                     const imgFilter = imageFilterById[res.id] || 'all';
@@ -1644,7 +1644,7 @@ export const MultiLinkTester: React.FC<MultiLinkTesterProps> = ({
                       res.codeSummary.cssErrors;
 
                     return (
-                      <React.Fragment key={res.id}>
+                      <React.Fragment key={`${res.id}-${rIdx}`}>
                         <tr
                           onClick={() => setExpandedId(isExpanded ? null : res.id)}
                           className="hover:bg-slate-800/40 cursor-pointer transition-colors"

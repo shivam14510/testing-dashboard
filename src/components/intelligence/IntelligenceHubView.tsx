@@ -1,3 +1,5 @@
+'use client';
+
 import React, { useState } from 'react';
 import {
   TrendingUp,
@@ -235,8 +237,8 @@ export const IntelligenceHubView: React.FC<IntelligenceHubViewProps> = ({
                 className="bg-transparent text-slate-100 font-medium focus:outline-none max-w-[210px]"
               >
                 <option value="">All Projects ({projects.length})</option>
-                {projects.map((p) => (
-                  <option key={p.id} value={p.id}>
+                {projects.map((p, idx) => (
+                  <option key={`${p.id}-${idx}`} value={p.id}>
                     Project: {p.name}
                   </option>
                 ))}
@@ -333,9 +335,9 @@ export const IntelligenceHubView: React.FC<IntelligenceHubViewProps> = ({
               </p>
             ) : (
               <div className="flex flex-wrap gap-2">
-                {(selectedProject.discovery?.seoStrategy?.targetKeywords || []).map((kw) => (
+                {(selectedProject.discovery?.seoStrategy?.targetKeywords || []).map((kw, idx) => (
                   <div
-                    key={kw}
+                    key={`${kw}-${idx}`}
                     className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-950 border border-slate-800 text-xs text-slate-200"
                   >
                     <span>{kw}</span>
@@ -433,9 +435,9 @@ export const IntelligenceHubView: React.FC<IntelligenceHubViewProps> = ({
           </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            {visibleCompetitors.map((comp) => (
+            {visibleCompetitors.map((comp, cIdx) => (
               <div
-                key={comp.id}
+                key={`${comp.id}-${cIdx}`}
                 className="p-5 rounded-2xl bg-slate-900 border border-slate-800 space-y-4 flex flex-col justify-between"
               >
                 <div className="space-y-3">

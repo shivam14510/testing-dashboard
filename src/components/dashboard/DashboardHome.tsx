@@ -1,3 +1,5 @@
+'use client';
+
 import React, { useState, useRef } from 'react';
 import {
   PlusCircle,
@@ -680,8 +682,8 @@ export const DashboardHome: React.FC<DashboardHomeProps> = ({
               </div>
             ) : (
               <div className="divide-y divide-slate-800">
-                {filteredEntries.map((entry) => (
-                  <div key={entry.id} className="p-4 hover:bg-slate-800/30 transition-colors space-y-2">
+                {filteredEntries.map((entry, idx) => (
+                  <div key={`${entry.id}-${idx}`} className="p-4 hover:bg-slate-800/30 transition-colors space-y-2">
                     <div className="flex flex-wrap items-start justify-between gap-2">
                       <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-2 text-xs">
@@ -822,9 +824,9 @@ export const DashboardHome: React.FC<DashboardHomeProps> = ({
               </div>
             ) : (
               <div className="divide-y divide-slate-800">
-                {savedQaReports.map((rep) => (
+                {savedQaReports.map((rep, idx) => (
                   <div
-                    key={rep.id}
+                    key={`${rep.id}-${idx}`}
                     className="p-4 flex flex-wrap items-center justify-between gap-3 hover:bg-slate-800/30 text-xs"
                   >
                     <div className="min-w-0">
@@ -873,9 +875,9 @@ export const DashboardHome: React.FC<DashboardHomeProps> = ({
                   Saved URL Queues ({savedLinkLists.length})
                 </div>
                 <div className="flex flex-wrap gap-2">
-                  {savedLinkLists.map((list) => (
+                  {savedLinkLists.map((list, idx) => (
                     <div
-                      key={list.id}
+                      key={`${list.id}-${idx}`}
                       className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-slate-950 border border-slate-800 text-xs"
                     >
                       <button
@@ -991,8 +993,8 @@ export const DashboardHome: React.FC<DashboardHomeProps> = ({
               </div>
             ) : (
               <div className="divide-y divide-slate-800 max-h-[460px] overflow-y-auto">
-                {displayProjects.map((p) => (
-                  <div key={p.id} className="p-4 hover:bg-slate-800/30 transition-colors space-y-2.5">
+                {displayProjects.map((p, idx) => (
+                  <div key={`${p.id}-${idx}`} className="p-4 hover:bg-slate-800/30 transition-colors space-y-2.5">
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
                         <div className="flex items-center gap-2">
@@ -1112,8 +1114,8 @@ export const DashboardHome: React.FC<DashboardHomeProps> = ({
                   className="px-2.5 py-1 rounded-lg bg-slate-950 border border-slate-800 text-[11px] text-slate-300 focus:outline-none max-w-[160px]"
                 >
                   <option value="all">All Projects</option>
-                  {projects.map((p) => (
-                    <option key={p.id} value={p.id}>
+                  {projects.map((p, idx) => (
+                    <option key={`${p.id}-${idx}`} value={p.id}>
                       {p.name}
                     </option>
                   ))}
@@ -1127,8 +1129,8 @@ export const DashboardHome: React.FC<DashboardHomeProps> = ({
               </div>
             ) : (
               <div className="divide-y divide-slate-800 max-h-72 overflow-y-auto">
-                {filteredTasks.slice(0, 8).map((task) => (
-                  <div key={task.id} className="p-3.5 flex items-start justify-between gap-2 text-xs">
+                {filteredTasks.slice(0, 8).map((task, idx) => (
+                  <div key={`${task.projectId}-${task.id}-${idx}`} className="p-3.5 flex items-start justify-between gap-2 text-xs">
                     <div className="min-w-0 space-y-0.5">
                       <div className="font-semibold text-slate-100 truncate">{task.title}</div>
                       <div className="text-[11px] text-slate-400 truncate">
@@ -1188,8 +1190,8 @@ export const DashboardHome: React.FC<DashboardHomeProps> = ({
               </div>
             ) : (
               <div className="divide-y divide-slate-800">
-                {allIssuesWithProject.slice(0, 5).map((item) => (
-                  <div key={item.id} className="p-4 space-y-2 text-xs">
+                {allIssuesWithProject.slice(0, 5).map((item, idx) => (
+                  <div key={`${item.projectId}-${item.id}-${idx}`} className="p-4 space-y-2 text-xs">
                     <div className="flex items-center justify-between gap-2">
                       <span
                         className={`font-semibold uppercase text-[11px] ${

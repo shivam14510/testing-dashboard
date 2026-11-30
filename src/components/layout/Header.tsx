@@ -1,3 +1,5 @@
+'use client';
+
 import React, { useState } from 'react';
 import {
   Search,
@@ -130,10 +132,10 @@ export const Header: React.FC<HeaderProps> = ({
                       No projects created yet.
                     </div>
                   ) : (
-                    projects.map((p) => (
+                    projects.map((p, idx) => (
                       <button
                         type="button"
-                        key={p.id}
+                        key={`${p.id}-${idx}`}
                         onClick={() => {
                           onSelectProject(p);
                           setShowProjectDropdown(false);
@@ -251,10 +253,10 @@ export const Header: React.FC<HeaderProps> = ({
                   </div>
                 ) : (
                   <div className="py-2 space-y-2 text-xs max-h-64 overflow-y-auto">
-                    {realAlerts.map((alert) => (
+                    {realAlerts.map((alert, idx) => (
                       <button
                         type="button"
-                        key={alert.id}
+                        key={`${alert.id}-${idx}`}
                         onClick={() => {
                           onSelectProject(alert.project);
                           setShowNotifications(false);

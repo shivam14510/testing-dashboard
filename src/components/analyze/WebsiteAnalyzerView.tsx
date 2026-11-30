@@ -1,3 +1,5 @@
+'use client';
+
 import React, { useState, useEffect } from 'react';
 import {
   SearchCode,
@@ -400,9 +402,9 @@ export const WebsiteAnalyzerView: React.FC<WebsiteAnalyzerViewProps> = ({
             <h3 className="text-xs font-bold uppercase tracking-wider text-slate-300">
               Identified Issues ({(auditResult.issues || []).length})
             </h3>
-            {(auditResult.issues || []).map((iss) => (
+            {(auditResult.issues || []).map((iss, idx) => (
               <div
-                key={iss.id}
+                key={`${iss.id}-${idx}`}
                 className="p-4 rounded-xl bg-slate-900 border border-slate-800 space-y-2 text-xs"
               >
                 <div className="flex items-center justify-between">

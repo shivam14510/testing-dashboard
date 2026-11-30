@@ -1,3 +1,5 @@
+'use client';
+
 import React, { useState } from 'react';
 import {
   Sparkles,
@@ -15,7 +17,11 @@ import {
   Maximize2
 } from 'lucide-react';
 import { Project, DesignDirection } from '../../types';
-import { generateDesignDirections, generateWebsiteCode } from '../../services/aiService';
+import {
+  generateDesignDirections,
+  generateWebsiteCode,
+  askCodeAssistant,
+} from '../../services/aiService';
 
 interface DesignStudioTabProps {
   project: Project;
@@ -35,6 +41,7 @@ export const DesignStudioTab: React.FC<DesignStudioTabProps> = ({
   const [activeSectionType, setActiveSectionType] = useState('Hero');
   const [customSectionPrompt, setCustomSectionPrompt] = useState('');
   const [isGeneratingCode, setIsGeneratingCode] = useState(false);
+  const [isGeneratingSection, setIsGeneratingSection] = useState(false);
 
   const directions = project.designDirections?.length ? project.designDirections : [];
 
@@ -104,6 +111,49 @@ export const DesignStudioTab: React.FC<DesignStudioTabProps> = ({
     }
   };
 
+  const handleGenerateSectionComponent = async (dir: DesignDirection) => {
+    setIsGeneratingSection(true);
+    try {
+      const currentCode = project.codeFiles?.[0]?.content || '';
+      const paletteSummary = dir.colorPalette.map((c) => `${c.role}: ${c.hex}`).join(', ');
+      const instruction = `Update or insert the "${activeSectionType}" section in index.html using the "${dir.name}" (${dir.style}) design system with ${dir.typography.headingFont} / ${dir.typography.bodyFont} and palette (${paletteSummary}). ${
+        customSectionPrompt.trim() ? `Specific instructions: ${customSectionPrompt.trim()}. ` : ''
+      }Keep all other existing sections intact.`;
+
+      const res = await askCodeAssistant({
+        currentCode,
+        instruction,
+        project,
+      });
+
+      const nextHtml = res.modifiedHtml || currentCode;
+      const updatedFiles = project.codeFiles?.length
+        ? project.codeFiles.map((f, idx) => (idx === 0 ? { ...f, content: nextHtml } : f))
+        : [{ name: 'index.html', path: '/index.html', language: 'html' as const, content: nextHtml }];
+
+      const newVersion = {
+        id: `ver-${Date.now()}`,
+        timestamp: new Date().toISOString(),
+        author: `AI Section Generator (${activeSectionType})`,
+        summary: res.summary || `Updated ${activeSectionType} section using ${dir.name}`,
+        files: updatedFiles,
+      };
+
+      onUpdateProject({
+        ...project,
+        codeFiles: updatedFiles,
+        codeVersions: [newVersion, ...(project.codeVersions || [])],
+        stage: 'Development',
+        updatedAt: new Date().toISOString(),
+      });
+
+      setCustomSectionPrompt('');
+      onNavigateToTab('Development');
+    } finally {
+      setIsGeneratingSection(false);
+    }
+  };
+
   const currentDir = directions.find((d) => d.id === selectedDirectionId) || directions[0];
 
   const sectionOptions = ['Navbar', 'Hero', 'Benefits', 'Features', 'Process', 'Testimonials', 'Pricing', 'FAQ', 'CTA', 'Footer'];
@@ -137,11 +187,11 @@ export const DesignStudioTab: React.FC<DesignStudioTabProps> = ({
 
       {/* 3 Design Direction Cards Grid */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-        {directions.map((dir) => {
+        {directions.map((dir, dIdx) => {
           const isSelected = dir.id === selectedDirectionId;
           return (
             <div
-              key={dir.id}
+              key={`${dir.id}-${dIdx}`}
               className={`p-6 rounded-2xl bg-slate-900 border transition-all flex flex-col justify-between space-y-5 cursor-pointer relative ${
                 isSelected
                   ? 'border-indigo-500 shadow-xl shadow-indigo-600/10 ring-1 ring-indigo-500/50'
@@ -305,11 +355,12 @@ export const DesignStudioTab: React.FC<DesignStudioTabProps> = ({
                 className="flex-1 px-4 py-2.5 rounded-xl bg-slate-950 border border-slate-800 focus:border-indigo-500 text-slate-100 text-xs focus:outline-none"
               />
               <button
-                onClick={() => handleGenerateFullCode(currentDir)}
-                className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition-all flex items-center justify-center gap-2 shrink-0 shadow-lg shadow-emerald-600/20"
+                onClick={() => handleGenerateSectionComponent(currentDir)}
+                disabled={isGeneratingSection}
+                className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white text-xs font-bold transition-all flex items-center justify-center gap-2 shrink-0 shadow-lg shadow-emerald-600/20"
               >
-                <Sparkles className="w-3.5 h-3.5 text-amber-300" />
-                <span>Generate {activeSectionType} Component</span>
+                <Sparkles className={`w-3.5 h-3.5 text-amber-300 ${isGeneratingSection ? 'animate-spin' : ''}`} />
+                <span>{isGeneratingSection ? `Updating ${activeSectionType}...` : `Generate ${activeSectionType} Component`}</span>
               </button>
             </div>
           </div>

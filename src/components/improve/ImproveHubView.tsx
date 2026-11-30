@@ -1,3 +1,5 @@
+'use client';
+
 import React, { useState } from 'react';
 import {
   Zap,
@@ -153,8 +155,8 @@ export const ImproveHubView: React.FC<ImproveHubViewProps> = ({
                 className="bg-transparent text-slate-100 font-medium focus:outline-none max-w-[200px]"
               >
                 <option value="">All Projects ({projects.length})</option>
-                {projects.map((p) => (
-                  <option key={p.id} value={p.id}>
+                {projects.map((p, idx) => (
+                  <option key={`${p.id}-${idx}`} value={p.id}>
                     {p.name}
                   </option>
                 ))}
@@ -209,12 +211,12 @@ export const ImproveHubView: React.FC<ImproveHubViewProps> = ({
         {/* Project Health Quick Strip when All Projects selected and projects exist */}
         {projects.length > 0 && !selectedProject && (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-2">
-            {projects.slice(0, 4).map((p) => {
+            {projects.slice(0, 4).map((p, idx) => {
               const openIss = (p.audit?.issues || []).filter((i) => !i.fixed).length;
               const openT = (p.qaTasks || []).filter((t) => t.status !== 'done').length;
               return (
                 <div
-                  key={p.id}
+                  key={`${p.id}-${idx}`}
                   className="p-3 rounded-xl bg-slate-950 border border-slate-800 flex items-center justify-between gap-2 text-xs"
                 >
                   <div className="min-w-0">
@@ -336,9 +338,9 @@ export const ImproveHubView: React.FC<ImproveHubViewProps> = ({
               )}
             </div>
           ) : (
-            filteredIssues.map((item) => (
+            filteredIssues.map((item, idx) => (
               <div
-                key={`${item.projectId}-${item.id}`}
+                key={`${item.projectId}-${item.id}-${idx}`}
                 className={`p-5 rounded-2xl bg-slate-900 border transition-colors space-y-3 ${
                   item.fixed ? 'border-emerald-500/30 opacity-75' : 'border-slate-800'
                 }`}
@@ -427,8 +429,8 @@ export const ImproveHubView: React.FC<ImproveHubViewProps> = ({
                   onChange={(e) => setNewTaskProjectId(e.target.value)}
                   className="px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-slate-200 focus:outline-none sm:w-52"
                 >
-                  {projects.map((p) => (
-                    <option key={p.id} value={p.id}>
+                  {projects.map((p, idx) => (
+                    <option key={`${p.id}-${idx}`} value={p.id}>
                       {p.name}
                     </option>
                   ))}
@@ -458,9 +460,9 @@ export const ImproveHubView: React.FC<ImproveHubViewProps> = ({
             </div>
           ) : (
             <div className="space-y-2.5">
-              {filteredTasks.map((task) => (
+              {filteredTasks.map((task, idx) => (
                 <div
-                  key={`${task.projectId}-${task.id}`}
+                  key={`${task.projectId}-${task.id}-${idx}`}
                   className={`p-4 rounded-2xl bg-slate-900 border flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs ${
                     task.status === 'done' ? 'border-emerald-500/30 opacity-70' : 'border-slate-800'
                   }`}

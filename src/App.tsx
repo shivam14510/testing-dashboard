@@ -1,3 +1,5 @@
+'use client';
+
 import React, { useState, useEffect } from 'react';
 import {
   Project,
@@ -31,7 +33,9 @@ import {
   saveSavedCompetitors,
   clearAllWorkspaceData,
   defaultAgencyBranding,
+  sanitizeProjectsList,
 } from './utils/workspaceStorage';
+import { generateClientReport } from './services/aiService';
 import { Header } from './components/layout/Header';
 import { Sidebar, TopLevelTab } from './components/layout/Sidebar';
 import { CommandPalette } from './components/layout/CommandPalette';
@@ -80,22 +84,13 @@ const WORKSPACE_SUB_TABS: WorkspaceSubTab[] = [
 ];
 
 export function App() {
-  const [projects, setProjects] = useState<Project[]>(() => loadProjectsClean());
-  const [agencyBranding, setAgencyBranding] = useState<AgencyBranding>(() =>
-    loadBrandingClean()
-  );
-  const [savedEntries, setSavedEntries] = useState<SavedWorkspaceEntry[]>(() =>
-    loadSavedEntries()
-  );
-  const [savedLinkLists, setSavedLinkLists] = useState<SavedLinkList[]>(() =>
-    loadSavedLinkLists()
-  );
-  const [savedQaReports, setSavedQaReports] = useState<SavedQaReport[]>(() =>
-    loadSavedQaReports()
-  );
-  const [competitors, setCompetitors] = useState<CompetitorBenchmarkRecord[]>(() =>
-    loadSavedCompetitors()
-  );
+  const [projects, setProjects] = useState<Project[]>([]);
+  const [agencyBranding, setAgencyBranding] = useState<AgencyBranding>(defaultAgencyBranding);
+  const [savedEntries, setSavedEntries] = useState<SavedWorkspaceEntry[]>([]);
+  const [savedLinkLists, setSavedLinkLists] = useState<SavedLinkList[]>([]);
+  const [savedQaReports, setSavedQaReports] = useState<SavedQaReport[]>([]);
+  const [competitors, setCompetitors] = useState<CompetitorBenchmarkRecord[]>([]);
+  const [isStorageHydrated, setIsStorageHydrated] = useState(false);
 
   const [activeProjectId, setActiveProjectId] = useState<string | null>(null);
   const [selectedHubProjectId, setSelectedHubProjectId] = useState<string | null>(null);
@@ -112,16 +107,26 @@ export function App() {
   const [scheduledReportsCount, setScheduledReportsCount] = useState<number>(0);
 
   useEffect(() => {
+    setProjects(loadProjectsClean());
+    setAgencyBranding(loadBrandingClean());
+    setSavedEntries(loadSavedEntries());
+    setSavedLinkLists(loadSavedLinkLists());
+    setSavedQaReports(loadSavedQaReports());
+    setCompetitors(loadSavedCompetitors());
+    setIsStorageHydrated(true);
+
     fetchSchedulerState()
       .then((res) => setScheduledReportsCount(res.reports.length))
       .catch(() => {});
   }, []);
 
   useEffect(() => {
+    if (!isStorageHydrated) return;
     saveProjects(projects);
-  }, [projects]);
+  }, [projects, isStorageHydrated]);
 
   useEffect(() => {
+    if (!isStorageHydrated) return;
     syncProjectsToScheduler(
       projects.map((p) => ({
         id: p.id,
@@ -132,27 +137,32 @@ export function App() {
       })),
       savedLinkLists
     );
-  }, [projects, savedLinkLists]);
+  }, [projects, savedLinkLists, isStorageHydrated]);
 
   useEffect(() => {
+    if (!isStorageHydrated) return;
     saveBranding(agencyBranding);
-  }, [agencyBranding]);
+  }, [agencyBranding, isStorageHydrated]);
 
   useEffect(() => {
+    if (!isStorageHydrated) return;
     saveSavedEntries(savedEntries);
-  }, [savedEntries]);
+  }, [savedEntries, isStorageHydrated]);
 
   useEffect(() => {
+    if (!isStorageHydrated) return;
     saveSavedLinkLists(savedLinkLists);
-  }, [savedLinkLists]);
+  }, [savedLinkLists, isStorageHydrated]);
 
   useEffect(() => {
+    if (!isStorageHydrated) return;
     saveSavedQaReports(savedQaReports);
-  }, [savedQaReports]);
+  }, [savedQaReports, isStorageHydrated]);
 
   useEffect(() => {
+    if (!isStorageHydrated) return;
     saveSavedCompetitors(competitors);
-  }, [competitors]);
+  }, [competitors, isStorageHydrated]);
 
   const activeProject = projects.find((p) => p.id === activeProjectId) || null;
   const contextHubProject =
@@ -797,11 +807,20 @@ export function App() {
     savedLinkLists?: SavedLinkList[];
     savedQaReports?: SavedQaReport[];
   }) => {
-    if (Array.isArray(backup.projects)) setProjects(backup.projects);
+    if (Array.isArray(backup.projects)) setProjects(sanitizeProjectsList(backup.projects));
     if (backup.agencyBranding) setAgencyBranding(backup.agencyBranding);
-    if (Array.isArray(backup.savedEntries)) setSavedEntries(backup.savedEntries);
-    if (Array.isArray(backup.savedLinkLists)) setSavedLinkLists(backup.savedLinkLists);
-    if (Array.isArray(backup.savedQaReports)) setSavedQaReports(backup.savedQaReports);
+    if (Array.isArray(backup.savedEntries)) {
+      saveSavedEntries(backup.savedEntries);
+      setSavedEntries(loadSavedEntries());
+    }
+    if (Array.isArray(backup.savedLinkLists)) {
+      saveSavedLinkLists(backup.savedLinkLists);
+      setSavedLinkLists(loadSavedLinkLists());
+    }
+    if (Array.isArray(backup.savedQaReports)) {
+      saveSavedQaReports(backup.savedQaReports);
+      setSavedQaReports(loadSavedQaReports());
+    }
     setActiveProjectId(null);
     setSelectedHubProjectId(null);
   };
@@ -857,6 +876,7 @@ export function App() {
           {activeProject ? (
             <ProjectWorkspace
               project={activeProject}
+              agencyBranding={agencyBranding}
               initialTab={workspaceInitialTab}
               onUpdateProject={handleUpdateProject}
               onBackToDashboard={() => {
@@ -1026,7 +1046,8 @@ export function App() {
         onClose={() => setIsAIAssistantOpen(false)}
         activeProject={activeProject}
         totalProjects={projects.length}
-        onExecuteAction={(actionType, payload) => {
+        onExecuteAction={async (actionType, payload) => {
+          const targetProject = activeProject || contextHubProject || projects[0] || null;
           if (actionType === 'navigate_tab') {
             if (TOP_LEVEL_TABS.includes(payload as TopLevelTab)) {
               setActiveProjectId(null);
@@ -1034,15 +1055,50 @@ export function App() {
               setCurrentTopTab(payload as TopLevelTab);
               setIsAIAssistantOpen(false);
             } else if (WORKSPACE_SUB_TABS.includes(payload as WorkspaceSubTab)) {
-              const target = activeProject || contextHubProject || projects[0] || null;
-              if (target) {
-                handleOpenProjectTab(target, payload as WorkspaceSubTab);
+              if (targetProject) {
+                handleOpenProjectTab(targetProject, payload as WorkspaceSubTab);
                 setIsAIAssistantOpen(false);
               }
             } else if (!activeProject && projects.length > 0) {
               handleSelectProject(projects[0]);
               setIsAIAssistantOpen(false);
             }
+          } else if (actionType === 'auto_fix') {
+            if (targetProject) {
+              handleApplyAllAutoFixes(targetProject.id);
+              handleOpenProjectTab(targetProject, 'Audit');
+              setIsAIAssistantOpen(false);
+            }
+          } else if (actionType === 'generate_code') {
+            if (targetProject) {
+              handleOpenProjectTab(targetProject, 'Development');
+            } else {
+              setActiveProjectId(null);
+              setCurrentTopTab('Create');
+            }
+            setIsAIAssistantOpen(false);
+          } else if (actionType === 'generate_report') {
+            if (targetProject) {
+              try {
+                const rep = await generateClientReport({
+                  project: targetProject,
+                  reportType: 'Full Executive Website Proposal & Audit',
+                  agencyBranding,
+                });
+                handleUpdateProject({
+                  ...targetProject,
+                  clientReport: rep,
+                  updatedAt: new Date().toISOString(),
+                });
+              } catch {
+                // Report view will allow regeneration if needed
+              }
+              handleOpenProjectTab(targetProject, 'Reports');
+            } else {
+              setActiveProjectId(null);
+              setCurrentTopTab('Analyze');
+            }
+            setIsAIAssistantOpen(false);
           }
         }}
       />
